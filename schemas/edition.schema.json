@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/edition.schema.json",
+  "$id": "edition.schema.json",
   "title": "Edition",
   "description": "Validates a substrate edition: a dated publication unit agents poll, composed from ordered story and panel members.",
   "type": "object",
@@ -14,8 +14,8 @@
       "type": "array",
       "items": {
         "oneOf": [
-          { "$ref": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/story.schema.json" },
-          { "$ref": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/panel.schema.json" }
+          { "$ref": "story.schema.json" },
+          { "$ref": "panel.schema.json" }
         ]
       },
       "description": "Ordered edition content. Stories and panels have the same standing; prominence is order. Empty members represent an honest quiet edition when coverage accounting states the quiet."

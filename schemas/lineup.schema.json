@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/lineup.schema.json",
+  "$id": "lineup.schema.json",
   "title": "Lineup",
   "description": "Validates a lineup artifact — the issue plan: which candidates run, which are omitted, and the editorial rationale. Produced by edit; consumed by write and publish.",
   "type": "object",

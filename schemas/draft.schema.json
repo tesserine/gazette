@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/draft.schema.json",
+  "$id": "draft.schema.json",
   "title": "Draft",
   "description": "Validates a draft artifact — the written reported stories of an issue, each claim attributed and its confidence declared. Produced by write; consumed by factcheck and publish.",
   "type": "object",

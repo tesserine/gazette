@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/panel.schema.json",
+  "$id": "panel.schema.json",
   "title": "Panel",
   "description": "Validates a substrate statistics-panel member slot. Telemetry (#12) owns the schema of the telemetry_payload interior.",
   "type": "object",

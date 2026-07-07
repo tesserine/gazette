@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/brief.schema.json",
+  "$id": "brief.schema.json",
   "title": "Brief",
   "description": "Validates a brief artifact — the external editorial commission that opens a Gazette issue. Consumed by the survey protocol.",
   "type": "object",

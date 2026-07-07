@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/section.schema.json",
+  "$id": "section.schema.json",
   "title": "Section",
   "description": "Validates a substrate section: a named stream in the paper that readers and design consumers can cite.",
   "type": "object",

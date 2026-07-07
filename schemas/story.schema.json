@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/story.schema.json",
+  "$id": "story.schema.json",
   "title": "Story",
   "description": "Validates a substrate story: the article unit readers came for, including visible limits on qualified claims.",
   "type": "object",

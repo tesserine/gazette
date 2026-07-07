@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/grounding.schema.json",
+  "$id": "grounding.schema.json",
   "title": "Grounding",
   "description": "Validates a grounding artifact — the per-claim verification of a draft against its source trails. Produced by factcheck; consumed by publish.",
   "type": "object",

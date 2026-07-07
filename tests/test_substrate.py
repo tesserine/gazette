@@ -11,9 +11,11 @@ import json
 import re
 import unittest
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
+from referencing.exceptions import NoSuchResource
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_DIR = ROOT / "schemas"
@@ -43,6 +45,23 @@ def schema_registry() -> Registry:
     )
 
 
+def offline_sibling_schema_resource(uri: str) -> Resource:
+    parsed = urlsplit(uri)
+    if parsed.scheme in {"http", "https"}:
+        raise NoSuchResource(ref=uri)
+    if parsed.scheme not in {"", "file"}:
+        raise NoSuchResource(ref=uri)
+
+    path = SCHEMA_DIR / Path(parsed.path).name
+    if not path.is_file():
+        raise NoSuchResource(ref=uri)
+    return Resource.from_contents(load_json(path))
+
+
+def offline_sibling_registry() -> Registry:
+    return Registry(retrieve=offline_sibling_schema_resource)
+
+
 def validator_for(schema_name: str) -> Draft202012Validator:
     schema = load_json(SCHEMA_DIR / f"{schema_name}.schema.json")
     return Draft202012Validator(schema, registry=schema_registry())
@@ -54,6 +73,22 @@ def assert_valid(testcase: unittest.TestCase, schema_name: str, instance: dict) 
 
 
 class SubstrateCorpusTests(unittest.TestCase):
+    def test_substrate_corpus_validates_with_offline_sibling_schema_refs(self) -> None:
+        registry = offline_sibling_registry()
+
+        masthead = load_json(SUBSTRATE_DIR / "masthead.json")
+        Draft202012Validator(
+            load_json(SCHEMA_DIR / "masthead.schema.json"),
+            registry=registry,
+        ).validate(masthead)
+
+        for path in sorted((SUBSTRATE_DIR / "editions").glob("*.json")):
+            with self.subTest(edition=path.name):
+                Draft202012Validator(
+                    load_json(SCHEMA_DIR / "edition.schema.json"),
+                    registry=registry,
+                ).validate(load_json(path))
+
     def test_substrate_corpus_and_embedded_members_validate(self) -> None:
         masthead = load_json(SUBSTRATE_DIR / "masthead.json")
         assert_valid(self, "masthead", masthead)

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/ledger.schema.json",
+  "$id": "ledger.schema.json",
   "title": "Ledger",
   "description": "Validates a ledger artifact: the chronicle's running continuity state and the substrate paper's accreting edition index. Produced by publish as a singleton (instance_id 'ledger'); carried by the orchestrator into the next issue's workspace as survey's continuity input. Periodical-level: carries no issue_id and no work_unit.",
   "type": "object",

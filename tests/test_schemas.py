@@ -43,6 +43,18 @@ def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def schema_ids_and_refs(value):
+    if isinstance(value, dict):
+        for key in ("$id", "$ref"):
+            if key in value:
+                yield key, value[key]
+        for child in value.values():
+            yield from schema_ids_and_refs(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from schema_ids_and_refs(child)
+
+
 class SchemaTests(unittest.TestCase):
     def test_manifest_artifact_types_each_have_a_schema(self) -> None:
         manifest = (ROOT / "manifest.toml").read_text(encoding="utf-8")
@@ -68,6 +80,16 @@ class SchemaTests(unittest.TestCase):
                     "https://json-schema.org/draft/2020-12/schema",
                 )
                 Draft202012Validator.check_schema(schema)
+
+    def test_schema_ids_and_refs_are_checkout_local(self) -> None:
+        for path in sorted(SCHEMA_DIR.glob("*.schema.json")):
+            schema = load_json(path)
+            for key, uri in schema_ids_and_refs(schema):
+                with self.subTest(schema=path.name, keyword=key, uri=uri):
+                    self.assertFalse(
+                        uri.startswith("http://") or uri.startswith("https://"),
+                        f"{key} must not couple local schemas to remote resources",
+                    )
 
 
 class ExampleConformanceTests(unittest.TestCase):
