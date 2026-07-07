@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "section.schema.json",
+  "title": "Section",
+  "description": "Validates a substrate section: a named stream in the paper that readers and design consumers can cite.",
+  "type": "object",
+  "required": ["section_id", "name"],
+  "additionalProperties": false,
+  "properties": {
+    "section_id": { "type": "string", "minLength": 1, "description": "Stable section identifier used by edition members." },
+    "name": { "type": "string", "minLength": 1, "description": "Reader-facing section name." },
+    "description": { "type": "string", "minLength": 1, "description": "What this section contains." }
+  }
+}

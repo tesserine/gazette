@@ -1,0 +1,8 @@
+{
+  "content_type": "panel",
+  "section_id": "telemetry",
+  "title": "Panel without identity",
+  "telemetry_payload": {
+    "placeholder": true
+  }
+}

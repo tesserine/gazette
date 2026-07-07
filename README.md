@@ -13,6 +13,9 @@ that the [Tesserine](https://github.com/tesserine) stack's guarantees are not
 about code at all. The same engine that gates a merge on test evidence here
 gates publication on per-claim source verification, unchanged.
 
+The machine-readable paper is the product. Agents consume the canonical
+reading path from the [News Substrate contract](contracts/news-substrate.md#canonical-machine-reading-path).
+
 Where groundwork carries software from problem to merged change, Gazette
 carries a historical record to a published newspaper issue, and maintains
 continuity from one issue to the next. Its discipline is the journalistic
@@ -108,10 +111,11 @@ consumers in its `description`.
 | Path | Contains |
 |------|----------|
 | `manifest.toml` | Artifact types and protocol declarations |
-| `schemas/` | JSON Schema contract for each of the eight artifact types |
+| `schemas/` | JSON Schema contracts for pipeline artifacts and substrate content types |
 | `protocols/` | Six protocol definitions, one per stage |
 | `examples/weforge-001/` | A complete worked issue: brief through published issue and ledger ([guide](examples/weforge-001/README.md)) |
-| `tests/` | Schema validity + example conformance gate (`python3 -m unittest discover -s tests`) |
+| `examples/weforge-gazette/` | A machine-readable paper corpus: masthead, ledger, and editions |
+| `tests/` | Schema validity, example conformance, and substrate gates (`python3 -m unittest discover -s tests`) |
 
 ## Reporting under imperfect archives (v0.2)
 

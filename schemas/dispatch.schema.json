@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/dispatch.schema.json",
+  "$id": "dispatch.schema.json",
   "title": "Dispatch",
   "description": "Validates a dispatch artifact — the grounded story candidates mined from the corpus, including archive-gap candidates. Produced by report; consumed by edit, write, and factcheck.",
   "type": "object",

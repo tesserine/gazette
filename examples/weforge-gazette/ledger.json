@@ -1,0 +1,44 @@
+{
+  "chronicle": "the WeForge forge platform",
+  "last_issue": "004",
+  "issues_published": [
+    "001",
+    "002",
+    "003",
+    "004"
+  ],
+  "open_threads": [
+    {
+      "thread_id": "weforge-ci-growth",
+      "summary": "CI activity appears to grow sharply at the end of the launch window; quantify it once usage data exists and report it.",
+      "origin_issue": "001"
+    }
+  ],
+  "covered": [
+    {
+      "candidate_id": "weforge-001-c1",
+      "issue_id": "001",
+      "headline": "WeForge opens its doors"
+    },
+    {
+      "candidate_id": "weforge-001-c2",
+      "issue_id": "001",
+      "headline": "The tracker becomes the front door"
+    },
+    {
+      "candidate_id": "weforge-001-c3",
+      "issue_id": "001",
+      "headline": "The May outage recovery left no record"
+    },
+    {
+      "candidate_id": "weforge-002-c1",
+      "issue_id": "002",
+      "headline": "Tracker-first requests settle into practice"
+    },
+    {
+      "candidate_id": "weforge-003-c1",
+      "issue_id": "003",
+      "headline": "Panel context names the open thread"
+    }
+  ]
+}

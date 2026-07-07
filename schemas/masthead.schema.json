@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "masthead.schema.json",
+  "title": "Masthead",
+  "description": "Validates a substrate masthead: the paper identity, section vocabulary, and machine-reading entry locations.",
+  "type": "object",
+  "required": ["paper_id", "name", "sections", "ledger_location", "editions_home"],
+  "additionalProperties": false,
+  "properties": {
+    "paper_id": { "type": "string", "minLength": 1, "description": "Stable identity for the paper." },
+    "name": { "type": "string", "minLength": 1, "description": "Reader-facing paper name." },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "section.schema.json" },
+      "description": "The section vocabulary the paper publishes into."
+    },
+    "ledger_location": { "type": "string", "minLength": 1, "description": "Repo-relative path from the corpus root to the continuity ledger." },
+    "editions_home": { "type": "string", "minLength": 1, "description": "Repo-relative directory from the corpus root where edition artifacts live." }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "The WeForge Gazette",
+  "sections": [
+    {
+      "section_id": "front",
+      "name": "Front"
+    }
+  ],
+  "ledger_location": "ledger.json",
+  "editions_home": "editions"
+}

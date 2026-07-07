@@ -1,0 +1,23 @@
+{
+  "paper_id": "weforge-gazette",
+  "name": "The WeForge Gazette",
+  "sections": [
+    {
+      "section_id": "front",
+      "name": "Front",
+      "description": "The lead developments and archive gaps a reader sees first."
+    },
+    {
+      "section_id": "operations",
+      "name": "Operations",
+      "description": "Operational practice, continuity, and the records that support them."
+    },
+    {
+      "section_id": "telemetry",
+      "name": "Telemetry",
+      "description": "Statistics panels published as paper content."
+    }
+  ],
+  "ledger_location": "ledger.json",
+  "editions_home": "editions"
+}

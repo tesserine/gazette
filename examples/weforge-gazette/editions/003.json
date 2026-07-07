@@ -1,0 +1,39 @@
+{
+  "edition_id": "003",
+  "date": "2026-05-26",
+  "title": "CI Load Leads the Edition",
+  "members": [
+    {
+      "content_type": "panel",
+      "panel_id": "weforge-003-p1",
+      "section_id": "telemetry",
+      "title": "CI minutes lead panel",
+      "telemetry_payload": {
+        "owner": "Telemetry contract #12",
+        "placeholder": true
+      }
+    },
+    {
+      "content_type": "story",
+      "story_id": "weforge-003-c1",
+      "kind": "development",
+      "section_id": "operations",
+      "headline": "Panel context names the open thread",
+      "body": "The story exists to frame the panel-led edition and keeps the CI-growth thread attached to the continuity ledger."
+    }
+  ],
+  "coverage_accounting": {
+    "committed": [
+      "weforge-003-p1",
+      "weforge-003-c1"
+    ],
+    "published": [
+      "weforge-003-p1",
+      "weforge-003-c1"
+    ],
+    "omitted": [],
+    "unresolved": [],
+    "archive_gaps_reported": [],
+    "summary": "The edition leads with the panel; order carries prominence."
+  }
+}

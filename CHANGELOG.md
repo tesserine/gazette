@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `contracts/news-substrate.md`, substrate content schemas, a
+  `examples/weforge-gazette/` corpus, and substrate validation gates for the
+  machine-readable paper contract.
 - `examples/weforge-001/` — a complete worked issue: input brief and every
   protocol's output artifact through the published issue and continuity
   ledger, demonstrating the grounding floor, a qualified claim with visible

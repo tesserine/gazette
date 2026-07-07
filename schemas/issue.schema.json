@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/issue.schema.json",
+  "$id": "issue.schema.json",
   "title": "Issue",
   "description": "Validates an issue artifact — the published newspaper issue. Grounded facts, declared uncertainties, omissions, and archive gaps are each distinguishable. Produced by publish; terminal.",
   "type": "object",
