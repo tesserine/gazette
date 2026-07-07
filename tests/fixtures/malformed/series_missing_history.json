@@ -1,0 +1,11 @@
+{
+  "series_id": "tracker-intake-series",
+  "metric_id": "tracker-intake",
+  "samples": [
+    {
+      "observed": "2026-05-25",
+      "value": 4,
+      "edition_id": "002"
+    }
+  ]
+}

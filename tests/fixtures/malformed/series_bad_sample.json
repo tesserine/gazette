@@ -1,0 +1,13 @@
+{
+  "series_id": "ci-minutes-series",
+  "metric_id": "ci-minutes",
+  "history_begins": "2026-05-25",
+  "prior_record": "No reliable CI-minute total exists before observation begins.",
+  "samples": [
+    {
+      "observed": "not-a-date",
+      "value": 12,
+      "edition_id": "002"
+    }
+  ]
+}

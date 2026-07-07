@@ -1,0 +1,5 @@
+{
+  "metric_id": "ci-minutes",
+  "name": "CI minutes",
+  "cadence": "per edition"
+}

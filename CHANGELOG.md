@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `contracts/telemetry.md`, telemetry schemas, a maintained
+  `examples/weforge-gazette/telemetry.json` corpus, the edition-005
+  trend-to-lede worked example, and gates for telemetry reachability,
+  panel-payload interiors, malformed telemetry fixtures, and contract links.
 - `contracts/news-substrate.md`, substrate content schemas, a
   `examples/weforge-gazette/` corpus, and substrate validation gates for the
   machine-readable paper contract.

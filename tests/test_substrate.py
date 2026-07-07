@@ -23,6 +23,7 @@ SUBSTRATE_DIR = ROOT / "examples" / "weforge-gazette"
 PIPELINE_EXAMPLE = ROOT / "examples" / "weforge-001"
 MALFORMED_DIR = ROOT / "tests" / "fixtures" / "malformed"
 CONTRACT_PATH = ROOT / "contracts" / "news-substrate.md"
+TELEMETRY_CONTRACT_PATH = ROOT / "contracts" / "telemetry.md"
 
 
 def load_json(path: Path) -> dict:
@@ -153,6 +154,8 @@ class SubstrateCorpusTests(unittest.TestCase):
             (SUBSTRATE_DIR / "masthead.json").resolve(),
             ledger_path.resolve(),
         }
+        if telemetry_location := ledger.get("telemetry_location"):
+            reached.add((SUBSTRATE_DIR / telemetry_location).resolve())
         for edition_key in ledger["issues_published"]:
             reached.add((SUBSTRATE_DIR / masthead["editions_home"] / f"{edition_key}.json").resolve())
 
@@ -195,6 +198,100 @@ class SubstrateCorpusTests(unittest.TestCase):
         self.assertEqual([], missing_open_threads)
 
 
+class TelemetrySubstrateTests(unittest.TestCase):
+    def telemetry(self) -> dict:
+        return load_json(SUBSTRATE_DIR / "telemetry.json")
+
+    def editions(self) -> list[dict]:
+        return [
+            load_json(path)
+            for path in sorted((SUBSTRATE_DIR / "editions").glob("*.json"))
+        ]
+
+    def test_telemetry_artifact_validates_with_offline_sibling_schema_refs(self) -> None:
+        validator_for("telemetry", registry=offline_sibling_registry()).validate(
+            self.telemetry()
+        )
+
+    def test_telemetry_series_refer_to_defined_metrics(self) -> None:
+        telemetry = self.telemetry()
+        metric_ids = {metric["metric_id"] for metric in telemetry["metrics"]}
+        series_ids = {series["series_id"] for series in telemetry["series"]}
+        series_metric_ids = {series["metric_id"] for series in telemetry["series"]}
+
+        self.assertEqual(len(metric_ids), len(telemetry["metrics"]))
+        self.assertEqual(len(series_ids), len(telemetry["series"]))
+        self.assertTrue(series_metric_ids <= metric_ids)
+
+    def test_telemetry_series_accrete_in_observed_order(self) -> None:
+        spanning_series = []
+
+        for series in self.telemetry()["series"]:
+            with self.subTest(series=series["series_id"]):
+                observed = [sample["observed"] for sample in series["samples"]]
+                for previous, current in zip(observed, observed[1:]):
+                    self.assertLess(previous, current)
+                for sample in series["samples"]:
+                    self.assertGreaterEqual(sample["observed"], series["history_begins"])
+
+                edition_ids = {
+                    sample.get("edition_id")
+                    for sample in series["samples"]
+                    if sample.get("edition_id")
+                }
+                if len(edition_ids) >= 2:
+                    spanning_series.append(series["series_id"])
+
+        self.assertNotEqual([], spanning_series)
+
+    def test_panel_payloads_conform_to_the_telemetry_interior_schema(self) -> None:
+        series_ids = {series["series_id"] for series in self.telemetry()["series"]}
+
+        for edition in self.editions():
+            for member in edition["members"]:
+                if member["content_type"] != "panel":
+                    continue
+                with self.subTest(edition=edition["edition_id"], panel=member["panel_id"]):
+                    payload = member["telemetry_payload"]
+                    validator_for("telemetry_payload").validate(payload)
+                    self.assertTrue(set(payload["series_ids"]) <= series_ids)
+
+    def test_trend_to_lede_records_match_series_movement_and_published_story(self) -> None:
+        telemetry = self.telemetry()
+        ledes = telemetry.get("ledes", [])
+        self.assertNotEqual([], ledes)
+
+        series_by_id = {series["series_id"]: series for series in telemetry["series"]}
+        editions_by_id = {edition["edition_id"]: edition for edition in self.editions()}
+
+        for lede in ledes:
+            with self.subTest(lede=lede["lede_id"]):
+                series = series_by_id[lede["series_id"]]
+                samples_by_observed = {
+                    sample["observed"]: sample for sample in series["samples"]
+                }
+                movement = lede["movement"]
+                self.assertLess(movement["from_observed"], movement["to_observed"])
+                before = samples_by_observed[movement["from_observed"]]
+                after = samples_by_observed[movement["to_observed"]]
+
+                if after["value"] > before["value"]:
+                    expected_direction = "up"
+                elif after["value"] < before["value"]:
+                    expected_direction = "down"
+                else:
+                    expected_direction = "flat"
+                self.assertEqual(expected_direction, movement["direction"])
+
+                edition = editions_by_id[lede["edition_id"]]
+                story_ids = {
+                    member["story_id"]
+                    for member in edition["members"]
+                    if member["content_type"] == "story"
+                }
+                self.assertIn(lede["story_id"], story_ids)
+
+
 class SubstrateRejectionTests(unittest.TestCase):
     CASES = {
         "masthead_missing_identity.json": "masthead",
@@ -205,6 +302,10 @@ class SubstrateRejectionTests(unittest.TestCase):
         "story_qualified_claim_missing_limits.json": "story",
         "panel_missing_identity.json": "panel",
         "ledger_thread_missing_origin.json": "ledger",
+        "metric_missing_unit_source.json": "metric",
+        "series_bad_sample.json": "series",
+        "series_missing_history.json": "series",
+        "telemetry_payload_placeholder.json": "telemetry_payload",
     }
 
     def test_malformed_substrate_fixtures_are_rejected(self) -> None:
@@ -233,7 +334,32 @@ class ContractDocumentTests(unittest.TestCase):
         text = CONTRACT_PATH.read_text(encoding="utf-8")
         self.assertIn("## Canonical Machine Reading Path", text)
         self.assertIn("## Consumers", text)
+        self.assert_contract_links_resolve(CONTRACT_PATH)
 
+    def test_telemetry_contract_structure_and_links(self) -> None:
+        self.assertTrue(TELEMETRY_CONTRACT_PATH.is_file(), "contracts/telemetry.md is missing")
+        text = TELEMETRY_CONTRACT_PATH.read_text(encoding="utf-8")
+        required_sections = [
+            "## Metric",
+            "## Series",
+            "## Telemetry Payload",
+            "## Trend To Lede",
+            "## Metric Archive Gaps",
+            "## Conformance Criteria",
+            "## Doctrine Trace",
+        ]
+        for section in required_sections:
+            with self.subTest(section=section):
+                self.assertIn(section, text)
+
+        for criterion_id in ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"]:
+            with self.subTest(criterion_id=criterion_id):
+                self.assertRegex(text, rf"\|\s*{criterion_id}\s*\|")
+
+        self.assert_contract_links_resolve(TELEMETRY_CONTRACT_PATH)
+
+    def assert_contract_links_resolve(self, contract_path: Path) -> None:
+        text = contract_path.read_text(encoding="utf-8")
         headings = {
             self.anchor_for(match.group(1))
             for match in re.finditer(r"^#{1,6}\s+(.+?)\s*$", text, re.MULTILINE)
@@ -245,7 +371,7 @@ class ContractDocumentTests(unittest.TestCase):
                 self.assertIn(target[1:], headings, f"{label} links to missing {target}")
                 continue
             path_text, _, fragment = target.partition("#")
-            target_path = (CONTRACT_PATH.parent / path_text).resolve()
+            target_path = (contract_path.parent / path_text).resolve()
             self.assertTrue(target_path.exists(), f"{label} links to missing {target}")
             if fragment:
                 linked_text = target_path.read_text(encoding="utf-8")

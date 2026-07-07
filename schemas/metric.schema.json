@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "metric.schema.json",
+  "title": "Metric",
+  "description": "Validates a telemetry metric: the single home for metric identity, unit, source pointer, and cadence.",
+  "type": "object",
+  "required": ["metric_id", "name", "unit", "source", "cadence"],
+  "additionalProperties": false,
+  "properties": {
+    "metric_id": { "type": "string", "minLength": 1, "description": "Stable metric identity." },
+    "name": { "type": "string", "minLength": 1, "description": "Reader-facing metric name." },
+    "unit": { "type": "string", "minLength": 1, "description": "Unit the metric samples use." },
+    "source": { "$ref": "#/$defs/source" },
+    "cadence": { "type": "string", "minLength": 1, "description": "How often the metric is sampled." }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": ["label", "pointer"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "description": "Human-readable source name." },
+        "pointer": { "type": "string", "minLength": 1, "description": "Pointer into the worked-example record." }
+      }
+    }
+  }
+}

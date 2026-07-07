@@ -17,8 +17,10 @@
       "section_id": "telemetry",
       "title": "CI minutes watch",
       "telemetry_payload": {
-        "owner": "Telemetry contract #12",
-        "placeholder": true
+        "series_ids": [
+          "ci-minutes-series"
+        ],
+        "note": "The CI-growth thread is watched as a maintained series, not a per-edition snapshot."
       }
     }
   ],
