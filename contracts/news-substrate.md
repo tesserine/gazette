@@ -84,6 +84,15 @@ The traversal reaches every JSON artifact in the corpus: masthead, ledger, and
 all editions. Stories and panels are embedded edition members and validate
 directly against their member schemas.
 
+Schema resolution is rooted at [schemas](../schemas). Cross-file `$ref` values
+such as `story.schema.json` and `panel.schema.json` are relative siblings of the
+schema being loaded and resolve against the `schemas/` directory as the base URI.
+Validate with a file-based validator rooted at `schemas/`, or with a registry
+whose retrieval step maps sibling schema URIs to files in `schemas/`. Do not
+validate an edition with a bare `python -m jsonschema -i ... schemas/edition.schema.json`
+invocation that has no schema-directory base; that leaves sibling refs
+unresolved.
+
 ## Consumers
 
 Telemetry (#12) consults [Statistics Panels](#statistics-panels) and
