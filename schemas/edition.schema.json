@@ -40,6 +40,15 @@
       "type": "object",
       "required": ["candidate_id", "reason", "disposition"],
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": { "disposition": { "const": "deferred" } },
+            "required": ["disposition"]
+          },
+          "then": { "required": ["thread_id"] }
+        }
+      ],
       "properties": {
         "candidate_id": { "type": "string", "minLength": 1, "description": "The committed content not published." },
         "reason": { "type": "string", "minLength": 1, "description": "Why it did not run." },

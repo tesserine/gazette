@@ -1,0 +1,22 @@
+{
+  "edition_id": "deferred-without-thread",
+  "date": "2026-05-29",
+  "title": "Deferred Without Thread",
+  "members": [],
+  "coverage_accounting": {
+    "committed": [
+      "weforge-ci-growth"
+    ],
+    "published": [],
+    "omitted": [
+      {
+        "candidate_id": "weforge-ci-growth",
+        "reason": "This story remains open for later reporting.",
+        "disposition": "deferred"
+      }
+    ],
+    "unresolved": [],
+    "archive_gaps_reported": [],
+    "summary": "This fixture is rejected because a deferred omission must name the live ledger thread it carries forward."
+  }
+}

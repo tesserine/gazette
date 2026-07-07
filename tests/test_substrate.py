@@ -166,6 +166,7 @@ class SubstrateRejectionTests(unittest.TestCase):
         "masthead_missing_identity.json": "masthead",
         "section_missing_name.json": "section",
         "edition_invalid_date.json": "edition",
+        "edition_deferred_omission_missing_thread.json": "edition",
         "edition_unknown_member_type.json": "edition",
         "story_qualified_claim_missing_limits.json": "story",
         "panel_missing_identity.json": "panel",
