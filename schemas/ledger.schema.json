@@ -9,6 +9,7 @@
   "properties": {
     "chronicle": { "type": "string", "minLength": 1, "description": "What chronicle this ledger tracks." },
     "last_issue": { "type": "string", "minLength": 1, "description": "issue_id or edition_id of the most recently published edition." },
+    "telemetry_location": { "type": "string", "minLength": 1, "description": "Optional location of the maintained telemetry substrate artifact." },
     "issues_published": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "All issue_ids or edition_ids published so far, in order. In the substrate reading path this list keys edition artifacts." },
     "open_threads": { "type": "array", "items": { "$ref": "#/$defs/thread" }, "description": "Threads still open — inherited-and-still-open threads plus this issue's deferrals. May be empty." },
     "covered": { "type": "array", "items": { "$ref": "#/$defs/covered-entry" }, "description": "What the chronicle has reported so far, so the next issue does not re-report it." }

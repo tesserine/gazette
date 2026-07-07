@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "telemetry.schema.json",
+  "title": "Telemetry",
+  "description": "Validates the maintained telemetry substrate: metrics, accreting series, and trend-to-lede derivation records.",
+  "type": "object",
+  "required": ["metrics", "series"],
+  "additionalProperties": false,
+  "properties": {
+    "metrics": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "metric.schema.json" },
+      "description": "Metric registry."
+    },
+    "series": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "series.schema.json" },
+      "description": "Maintained telemetry series."
+    },
+    "ledes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/lede" },
+      "description": "Trend-to-lede derivation records."
+    }
+  },
+  "$defs": {
+    "lede": {
+      "type": "object",
+      "required": ["lede_id", "series_id", "movement", "story_id", "edition_id"],
+      "additionalProperties": false,
+      "properties": {
+        "lede_id": { "type": "string", "minLength": 1, "description": "Stable derivation identity." },
+        "series_id": { "type": "string", "minLength": 1, "description": "Series whose movement generates the lead." },
+        "movement": { "$ref": "#/$defs/movement" },
+        "story_id": { "type": "string", "minLength": 1, "description": "Story member derived from the movement." },
+        "edition_id": { "type": "string", "minLength": 1, "description": "Edition carrying the derived story." }
+      }
+    },
+    "movement": {
+      "type": "object",
+      "required": ["from_observed", "to_observed", "direction"],
+      "additionalProperties": false,
+      "properties": {
+        "from_observed": { "type": "string", "format": "date", "description": "Earlier sample date." },
+        "to_observed": { "type": "string", "format": "date", "description": "Later sample date." },
+        "direction": { "type": "string", "enum": ["up", "down", "flat"], "description": "Direction of movement between the two samples." }
+      }
+    }
+  }
+}

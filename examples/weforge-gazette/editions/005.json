@@ -1,0 +1,41 @@
+{
+  "edition_id": "005",
+  "date": "2026-05-28",
+  "title": "CI Growth Quantified",
+  "members": [
+    {
+      "content_type": "story",
+      "story_id": "weforge-005-c1",
+      "kind": "development",
+      "section_id": "operations",
+      "headline": "CI minutes turn the open thread into a lead",
+      "body": "The CI-growth watch now has enough usage data to report. The maintained series rises from 67 minutes on May 26 to 144 minutes on May 28, turning the deferred thread into a quantified operations story while keeping the watch open for future movement."
+    },
+    {
+      "content_type": "panel",
+      "panel_id": "weforge-005-p1",
+      "section_id": "telemetry",
+      "title": "CI minutes rise",
+      "telemetry_payload": {
+        "series_ids": [
+          "ci-minutes-series"
+        ],
+        "note": "The panel presents the maintained CI-minutes series behind the lead story."
+      }
+    }
+  ],
+  "coverage_accounting": {
+    "committed": [
+      "weforge-005-c1",
+      "weforge-005-p1"
+    ],
+    "published": [
+      "weforge-005-c1",
+      "weforge-005-p1"
+    ],
+    "omitted": [],
+    "unresolved": [],
+    "archive_gaps_reported": [],
+    "summary": "The edition publishes the CI-growth report and its supporting telemetry panel."
+  }
+}

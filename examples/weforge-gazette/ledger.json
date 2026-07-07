@@ -1,11 +1,13 @@
 {
   "chronicle": "the WeForge forge platform",
-  "last_issue": "004",
+  "last_issue": "005",
+  "telemetry_location": "telemetry.json",
   "issues_published": [
     "001",
     "002",
     "003",
-    "004"
+    "004",
+    "005"
   ],
   "open_threads": [
     {
@@ -39,6 +41,11 @@
       "candidate_id": "weforge-003-c1",
       "issue_id": "003",
       "headline": "Panel context names the open thread"
+    },
+    {
+      "candidate_id": "weforge-005-c1",
+      "issue_id": "005",
+      "headline": "CI minutes turn the open thread into a lead"
     }
   ]
 }

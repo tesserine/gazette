@@ -36,7 +36,18 @@ SUBSTRATE_CONTENT_TYPES = [
     "ledger",
 ]
 
-SCHEMA_TYPES = sorted(set(PIPELINE_ARTIFACT_TYPES) | set(SUBSTRATE_CONTENT_TYPES))
+TELEMETRY_CONTENT_TYPES = [
+    "metric",
+    "series",
+    "telemetry",
+    "telemetry_payload",
+]
+
+SCHEMA_TYPES = sorted(
+    set(PIPELINE_ARTIFACT_TYPES)
+    | set(SUBSTRATE_CONTENT_TYPES)
+    | set(TELEMETRY_CONTENT_TYPES)
+)
 
 
 def load_json(path: Path) -> dict:

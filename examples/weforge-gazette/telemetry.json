@@ -1,0 +1,108 @@
+{
+  "metrics": [
+    {
+      "metric_id": "ci-minutes",
+      "name": "CI minutes",
+      "unit": "minutes",
+      "source": {
+        "label": "WeForge CI-growth watch",
+        "pointer": "ledger.open_threads[weforge-ci-growth] and editions/001.json coverage_accounting.omitted[weforge-001-c4]"
+      },
+      "cadence": "per edition"
+    },
+    {
+      "metric_id": "tracker-intake",
+      "name": "Tracker intake",
+      "unit": "requests",
+      "source": {
+        "label": "Tracker-first request stories",
+        "pointer": "editions/001.json members[weforge-001-c2] and editions/002.json members[weforge-002-c1]"
+      },
+      "cadence": "per edition"
+    },
+    {
+      "metric_id": "hosted-projects",
+      "name": "Hosted projects",
+      "unit": "projects",
+      "source": {
+        "label": "Founding platform story",
+        "pointer": "editions/001.json members[weforge-001-c1]"
+      },
+      "cadence": "per edition"
+    }
+  ],
+  "series": [
+    {
+      "series_id": "ci-minutes-series",
+      "metric_id": "ci-minutes",
+      "history_begins": "2026-05-25",
+      "prior_record": "No reliable CI-minute total exists before edition 002; edition 001 explicitly deferred quantification until usage data exists.",
+      "samples": [
+        {
+          "observed": "2026-05-25",
+          "value": 42,
+          "edition_id": "002"
+        },
+        {
+          "observed": "2026-05-26",
+          "value": 67,
+          "edition_id": "003"
+        },
+        {
+          "observed": "2026-05-28",
+          "value": 144,
+          "edition_id": "005"
+        }
+      ]
+    },
+    {
+      "series_id": "tracker-intake-series",
+      "metric_id": "tracker-intake",
+      "history_begins": "2026-05-24",
+      "prior_record": "The record before the founding edition is silent about tracker intake; no earlier request totals are backfilled.",
+      "samples": [
+        {
+          "observed": "2026-05-24",
+          "value": 2,
+          "edition_id": "001"
+        },
+        {
+          "observed": "2026-05-25",
+          "value": 4,
+          "edition_id": "002"
+        }
+      ]
+    },
+    {
+      "series_id": "hosted-projects-series",
+      "metric_id": "hosted-projects",
+      "history_begins": "2026-05-24",
+      "prior_record": "The forge begins as a single hosted platform; the worked corpus records no project count before the founding story.",
+      "samples": [
+        {
+          "observed": "2026-05-24",
+          "value": 1,
+          "edition_id": "001"
+        },
+        {
+          "observed": "2026-05-27",
+          "value": 1,
+          "edition_id": "004"
+        }
+      ]
+    }
+  ],
+  "ledes": [
+    {
+      "lede_id": "ci-minutes-rise-005",
+      "series_id": "ci-minutes-series",
+      "movement": {
+        "from_observed": "2026-05-26",
+        "to_observed": "2026-05-28",
+        "direction": "up"
+      },
+      "story_id": "weforge-005-c1",
+      "edition_id": "005"
+    }
+  ]
+}
