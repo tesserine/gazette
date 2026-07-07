@@ -227,7 +227,8 @@ class TelemetrySubstrateTests(unittest.TestCase):
         for series in self.telemetry()["series"]:
             with self.subTest(series=series["series_id"]):
                 observed = [sample["observed"] for sample in series["samples"]]
-                self.assertEqual(sorted(observed), observed)
+                for previous, current in zip(observed, observed[1:]):
+                    self.assertLess(previous, current)
                 for sample in series["samples"]:
                     self.assertGreaterEqual(sample["observed"], series["history_begins"])
 
@@ -268,6 +269,7 @@ class TelemetrySubstrateTests(unittest.TestCase):
                     sample["observed"]: sample for sample in series["samples"]
                 }
                 movement = lede["movement"]
+                self.assertLess(movement["from_observed"], movement["to_observed"])
                 before = samples_by_observed[movement["from_observed"]]
                 after = samples_by_observed[movement["to_observed"]]
 

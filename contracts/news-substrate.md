@@ -75,14 +75,15 @@ An agent consumes the whole paper without HTML:
 1. Read the root masthead.
 2. Read each embedded section in `sections`.
 3. Follow `ledger_location` to the ledger.
-4. Read `issues_published` from the ledger.
-5. Resolve each key to `<editions_home>/<key>.json`.
-6. Read each edition's ordered `members`; validate each member by its
+4. From the ledger, follow `telemetry_location` to `telemetry.json`.
+5. Read `issues_published` from the ledger.
+6. Resolve each key to `<editions_home>/<key>.json`.
+7. Read each edition's ordered `members`; validate each member by its
    `content_type`.
 
-The traversal reaches every JSON artifact in the corpus: masthead, ledger, and
-all editions. Stories and panels are embedded edition members and validate
-directly against their member schemas.
+The traversal reaches every JSON artifact in the corpus: masthead, ledger,
+telemetry artifact, and all editions. Stories and panels are embedded edition
+members and validate directly against their member schemas.
 
 Schema resolution is rooted at [schemas](../schemas). Cross-file `$ref` values
 such as `story.schema.json` and `panel.schema.json` are relative siblings of the
