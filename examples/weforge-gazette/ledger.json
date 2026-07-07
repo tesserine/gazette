@@ -29,6 +29,16 @@
       "candidate_id": "weforge-001-c3",
       "issue_id": "001",
       "headline": "The May outage recovery left no record"
+    },
+    {
+      "candidate_id": "weforge-002-c1",
+      "issue_id": "002",
+      "headline": "Tracker-first requests settle into practice"
+    },
+    {
+      "candidate_id": "weforge-003-c1",
+      "issue_id": "003",
+      "headline": "Panel context names the open thread"
     }
   ]
 }

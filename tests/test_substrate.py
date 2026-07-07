@@ -160,6 +160,40 @@ class SubstrateCorpusTests(unittest.TestCase):
         expected |= {p.resolve() for p in (SUBSTRATE_DIR / "editions").glob("*.json")}
         self.assertEqual(expected, reached)
 
+    def test_ledger_consistency_matches_edition_corpus(self) -> None:
+        ledger = load_json(SUBSTRATE_DIR / "ledger.json")
+        edition_paths = {
+            path.stem: path for path in sorted((SUBSTRATE_DIR / "editions").glob("*.json"))
+        }
+
+        self.assertEqual(set(edition_paths), set(ledger["issues_published"]))
+
+        covered_identities = {
+            entry.get("candidate_id") or entry.get("story_id")
+            for entry in ledger["covered"]
+        }
+        open_thread_ids = {thread["thread_id"] for thread in ledger["open_threads"]}
+        missing_covered = []
+        missing_open_threads = []
+
+        for issue_id in ledger["issues_published"]:
+            edition = load_json(edition_paths[issue_id])
+            for member in edition["members"]:
+                if member["content_type"] != "story":
+                    continue
+                story_identity = member.get("candidate_id") or member.get("story_id")
+                if story_identity not in covered_identities:
+                    missing_covered.append(f"{issue_id}:{story_identity}")
+
+            for omission in edition["coverage_accounting"]["omitted"]:
+                if omission["disposition"] != "deferred":
+                    continue
+                if omission["thread_id"] not in open_thread_ids:
+                    missing_open_threads.append(f"{issue_id}:{omission['thread_id']}")
+
+        self.assertEqual([], missing_covered)
+        self.assertEqual([], missing_open_threads)
+
 
 class SubstrateRejectionTests(unittest.TestCase):
     CASES = {
