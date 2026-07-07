@@ -1,0 +1,14 @@
+{
+  "edition_id": "bad-date",
+  "date": "not-a-date",
+  "title": "Malformed Date",
+  "members": [],
+  "coverage_accounting": {
+    "committed": [],
+    "published": [],
+    "omitted": [],
+    "unresolved": [],
+    "archive_gaps_reported": [],
+    "summary": "This fixture is rejected because the edition date is not an RFC 3339 full-date."
+  }
+}

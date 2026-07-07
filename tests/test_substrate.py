@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from jsonschema import Draft202012Validator, ValidationError
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from referencing import Registry, Resource
 from referencing.exceptions import NoSuchResource
 
@@ -62,9 +62,15 @@ def offline_sibling_registry() -> Registry:
     return Registry(retrieve=offline_sibling_schema_resource)
 
 
-def validator_for(schema_name: str) -> Draft202012Validator:
+def validator_for(
+    schema_name: str, registry: Registry | None = None
+) -> Draft202012Validator:
     schema = load_json(SCHEMA_DIR / f"{schema_name}.schema.json")
-    return Draft202012Validator(schema, registry=schema_registry())
+    return Draft202012Validator(
+        schema,
+        registry=registry or schema_registry(),
+        format_checker=FormatChecker(),
+    )
 
 
 def assert_valid(testcase: unittest.TestCase, schema_name: str, instance: dict) -> None:
@@ -77,17 +83,11 @@ class SubstrateCorpusTests(unittest.TestCase):
         registry = offline_sibling_registry()
 
         masthead = load_json(SUBSTRATE_DIR / "masthead.json")
-        Draft202012Validator(
-            load_json(SCHEMA_DIR / "masthead.schema.json"),
-            registry=registry,
-        ).validate(masthead)
+        validator_for("masthead", registry=registry).validate(masthead)
 
         for path in sorted((SUBSTRATE_DIR / "editions").glob("*.json")):
             with self.subTest(edition=path.name):
-                Draft202012Validator(
-                    load_json(SCHEMA_DIR / "edition.schema.json"),
-                    registry=registry,
-                ).validate(load_json(path))
+                validator_for("edition", registry=registry).validate(load_json(path))
 
     def test_substrate_corpus_and_embedded_members_validate(self) -> None:
         masthead = load_json(SUBSTRATE_DIR / "masthead.json")
@@ -165,6 +165,7 @@ class SubstrateRejectionTests(unittest.TestCase):
     CASES = {
         "masthead_missing_identity.json": "masthead",
         "section_missing_name.json": "section",
+        "edition_invalid_date.json": "edition",
         "edition_unknown_member_type.json": "edition",
         "story_qualified_claim_missing_limits.json": "story",
         "panel_missing_identity.json": "panel",
