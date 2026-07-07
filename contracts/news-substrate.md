@@ -75,7 +75,7 @@ An agent consumes the whole paper without HTML:
 1. Read the root masthead.
 2. Read each embedded section in `sections`.
 3. Follow `ledger_location` to the ledger.
-4. From the ledger, follow `telemetry_location` to `telemetry.json`.
+4. If the ledger declares `telemetry_location`, follow it to `telemetry.json`.
 5. Read `issues_published` from the ledger.
 6. Resolve each key to `<editions_home>/<key>.json`.
 7. Read each edition's ordered `members`; validate each member by its

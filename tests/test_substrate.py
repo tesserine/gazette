@@ -216,9 +216,11 @@ class TelemetrySubstrateTests(unittest.TestCase):
     def test_telemetry_series_refer_to_defined_metrics(self) -> None:
         telemetry = self.telemetry()
         metric_ids = {metric["metric_id"] for metric in telemetry["metrics"]}
+        series_ids = {series["series_id"] for series in telemetry["series"]}
         series_metric_ids = {series["metric_id"] for series in telemetry["series"]}
 
         self.assertEqual(len(metric_ids), len(telemetry["metrics"]))
+        self.assertEqual(len(series_ids), len(telemetry["series"]))
         self.assertTrue(series_metric_ids <= metric_ids)
 
     def test_telemetry_series_accrete_in_observed_order(self) -> None:
