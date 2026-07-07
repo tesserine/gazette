@@ -1,0 +1,39 @@
+{
+  "edition_id": "002",
+  "date": "2026-05-25",
+  "title": "Tracker Habit and Load Signals",
+  "members": [
+    {
+      "content_type": "story",
+      "story_id": "weforge-002-c1",
+      "kind": "development",
+      "section_id": "operations",
+      "headline": "Tracker-first requests settle into practice",
+      "body": "The next edition follows the service-request practice as an operational habit visible in the tracker and the journal."
+    },
+    {
+      "content_type": "panel",
+      "panel_id": "weforge-002-p1",
+      "section_id": "telemetry",
+      "title": "CI minutes watch",
+      "telemetry_payload": {
+        "owner": "Telemetry contract #12",
+        "placeholder": true
+      }
+    }
+  ],
+  "coverage_accounting": {
+    "committed": [
+      "weforge-002-c1",
+      "weforge-002-p1"
+    ],
+    "published": [
+      "weforge-002-c1",
+      "weforge-002-p1"
+    ],
+    "omitted": [],
+    "unresolved": [],
+    "archive_gaps_reported": [],
+    "summary": "The edition publishes one operational story and one statistics panel in the same ordered member list."
+  }
+}

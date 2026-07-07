@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/story.schema.json",
+  "title": "Story",
+  "description": "Validates a substrate story: the article unit readers came for, including visible limits on qualified claims.",
+  "type": "object",
+  "required": ["content_type", "story_id", "kind", "section_id", "headline", "body"],
+  "additionalProperties": false,
+  "properties": {
+    "content_type": { "const": "story", "description": "Edition member discriminator." },
+    "story_id": { "type": "string", "minLength": 1, "description": "Stable story identity within the paper." },
+    "kind": { "type": "string", "enum": ["development", "archive_gap"], "description": "development reports what happened; archive_gap reports a materially relevant silence in the record." },
+    "section_id": { "type": "string", "minLength": 1, "description": "Section this story belongs to." },
+    "headline": { "type": "string", "minLength": 1, "description": "Published headline." },
+    "body": { "type": "string", "minLength": 1, "description": "Published story body." },
+    "qualified_claims": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/qualified-claim" },
+      "description": "Claims published with visible limits. Empty or absent when every claim is firm."
+    }
+  },
+  "$defs": {
+    "qualified-claim": {
+      "type": "object",
+      "required": ["claim_id", "statement", "limits"],
+      "additionalProperties": false,
+      "properties": {
+        "claim_id": { "type": "string", "minLength": 1, "description": "Stable claim identity." },
+        "statement": { "type": "string", "minLength": 1, "description": "The hedged assertion as published." },
+        "limits": { "type": "string", "minLength": 1, "description": "What the source does not establish." }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/panel.schema.json",
+  "title": "Panel",
+  "description": "Validates a substrate statistics-panel member slot. Telemetry (#12) owns the schema of the telemetry_payload interior.",
+  "type": "object",
+  "required": ["content_type", "panel_id", "section_id", "title", "telemetry_payload"],
+  "additionalProperties": false,
+  "properties": {
+    "content_type": { "const": "panel", "description": "Edition member discriminator." },
+    "panel_id": { "type": "string", "minLength": 1, "description": "Stable panel identity within the paper." },
+    "section_id": { "type": "string", "minLength": 1, "description": "Section this panel belongs to." },
+    "title": { "type": "string", "minLength": 1, "description": "Reader-facing panel title." },
+    "telemetry_payload": {
+      "type": "object",
+      "description": "Named extension point for panel internals. This substrate constrains only that an object exists; Telemetry (#12) owns its interior schema."
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "edition_id": "bad",
+  "date": "2026-05-28",
+  "title": "Unknown Member",
+  "members": [
+    {
+      "content_type": "sidebar",
+      "sidebar_id": "bad-sidebar",
+      "section_id": "front",
+      "title": "Not a substrate member"
+    }
+  ],
+  "coverage_accounting": {
+    "committed": [],
+    "published": [],
+    "omitted": [],
+    "unresolved": [],
+    "archive_gaps_reported": [],
+    "summary": "This fixture must not validate."
+  }
+}

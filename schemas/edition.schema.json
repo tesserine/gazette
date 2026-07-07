@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/edition.schema.json",
+  "title": "Edition",
+  "description": "Validates a substrate edition: a dated publication unit agents poll, composed from ordered story and panel members.",
+  "type": "object",
+  "required": ["edition_id", "date", "title", "members", "coverage_accounting"],
+  "additionalProperties": false,
+  "properties": {
+    "edition_id": { "type": "string", "minLength": 1, "description": "Stable edition identity." },
+    "date": { "type": "string", "format": "date", "description": "Publication date." },
+    "title": { "type": "string", "minLength": 1, "description": "Edition title." },
+    "members": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/story.schema.json" },
+          { "$ref": "https://raw.githubusercontent.com/tesserine/gazette/main/schemas/panel.schema.json" }
+        ]
+      },
+      "description": "Ordered edition content. Stories and panels have the same standing; prominence is order. Empty members represent an honest quiet edition when coverage accounting states the quiet."
+    },
+    "coverage_accounting": { "$ref": "#/$defs/coverage-accounting" }
+  },
+  "$defs": {
+    "coverage-accounting": {
+      "type": "object",
+      "required": ["committed", "published", "omitted", "unresolved", "archive_gaps_reported", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "committed": { "type": "array", "items": { "type": "string" }, "description": "Candidate or planned content identifiers committed for the edition." },
+        "published": { "type": "array", "items": { "type": "string" }, "description": "Content identifiers published in the edition." },
+        "omitted": { "type": "array", "items": { "$ref": "#/$defs/omission" }, "description": "Committed items not published, with dispositions." },
+        "unresolved": { "type": "array", "items": { "type": "string" }, "description": "Committed items not accounted for. Empty means no silent drop." },
+        "archive_gaps_reported": { "type": "array", "items": { "type": "string" }, "description": "Published archive-gap story identifiers." },
+        "summary": { "type": "string", "minLength": 1, "description": "Reader-visible accounting for what ran, what did not, and why." }
+      }
+    },
+    "omission": {
+      "type": "object",
+      "required": ["candidate_id", "reason", "disposition"],
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": { "type": "string", "minLength": 1, "description": "The committed content not published." },
+        "reason": { "type": "string", "minLength": 1, "description": "Why it did not run." },
+        "disposition": { "type": "string", "enum": ["deferred", "dropped"], "description": "deferred keeps a live thread; dropped closes the candidate." },
+        "thread_id": { "type": "string", "minLength": 1, "description": "Thread identity when deferred." }
+      }
+    }
+  }
+}

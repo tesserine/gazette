@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_DIR = ROOT / "schemas"
 EXAMPLES_DIR = ROOT / "examples"
 
-ARTIFACT_TYPES = [
+PIPELINE_ARTIFACT_TYPES = [
     "brief",
     "beat",
     "dispatch",
@@ -27,6 +27,17 @@ ARTIFACT_TYPES = [
     "ledger",
 ]
 
+SUBSTRATE_CONTENT_TYPES = [
+    "masthead",
+    "section",
+    "edition",
+    "story",
+    "panel",
+    "ledger",
+]
+
+SCHEMA_TYPES = sorted(set(PIPELINE_ARTIFACT_TYPES) | set(SUBSTRATE_CONTENT_TYPES))
+
 
 def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -35,7 +46,7 @@ def load_json(path: Path) -> dict:
 class SchemaTests(unittest.TestCase):
     def test_manifest_artifact_types_each_have_a_schema(self) -> None:
         manifest = (ROOT / "manifest.toml").read_text(encoding="utf-8")
-        for artifact_type in ARTIFACT_TYPES:
+        for artifact_type in PIPELINE_ARTIFACT_TYPES:
             with self.subTest(artifact_type=artifact_type):
                 self.assertIn(f'name = "{artifact_type}"', manifest)
                 self.assertTrue(
@@ -45,7 +56,7 @@ class SchemaTests(unittest.TestCase):
 
     def test_every_schema_file_is_covered_by_the_artifact_type_list(self) -> None:
         on_disk = sorted(p.name for p in SCHEMA_DIR.glob("*.schema.json"))
-        expected = sorted(f"{t}.schema.json" for t in ARTIFACT_TYPES)
+        expected = sorted(f"{t}.schema.json" for t in SCHEMA_TYPES)
         self.assertEqual(expected, on_disk)
 
     def test_schemas_are_valid_against_their_declared_draft(self) -> None:
@@ -64,6 +75,8 @@ class ExampleConformanceTests(unittest.TestCase):
         for example in sorted(EXAMPLES_DIR.iterdir()):
             if not example.is_dir():
                 continue
+            if (example / "masthead.json").is_file():
+                continue
             for artifact in sorted(example.glob("*/*.json")):
                 yield example.name, artifact.parent.name, artifact
 
@@ -75,7 +88,7 @@ class ExampleConformanceTests(unittest.TestCase):
             with self.subTest(example=example, artifact=f"{artifact_type}/{path.name}"):
                 self.assertIn(
                     artifact_type,
-                    ARTIFACT_TYPES,
+                    PIPELINE_ARTIFACT_TYPES,
                     f"{path} sits under unknown artifact type {artifact_type}",
                 )
                 schema = load_json(SCHEMA_DIR / f"{artifact_type}.schema.json")

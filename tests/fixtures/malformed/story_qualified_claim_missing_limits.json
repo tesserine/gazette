@@ -1,0 +1,14 @@
+{
+  "content_type": "story",
+  "story_id": "bad-story",
+  "kind": "development",
+  "section_id": "front",
+  "headline": "A qualified claim hides its limit",
+  "body": "The body includes a qualified claim that must fail without limits.",
+  "qualified_claims": [
+    {
+      "claim_id": "bad-claim",
+      "statement": "The tracker became the required intake path."
+    }
+  ]
+}
