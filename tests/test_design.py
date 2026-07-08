@@ -2,20 +2,166 @@
 
 from __future__ import annotations
 
+import importlib
 import re
 import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
+from projection.core import DESIGN_COMMIT, DESIGN_VERSION
 from tests.test_projection import (
+    ROOT,
     TextCollector,
     check_design_closure,
+    check_markdown_links,
     parse_css_rules,
     project_fixture,
 )
 
+DESIGN_CONTRACT_PATH = ROOT / "contracts" / "design.md"
+DESIGN_REQUIRED_SECTIONS = [
+    "## Discipline",
+    "## Declared Substrate",
+    "## Floors",
+    "## The Design Reckoning",
+    "## Obligations of a New Surface",
+    "## Conformance Criteria",
+    "## Doctrine Trace",
+]
+CONFORMANCE_HEADER = "| ID | Layer | Kind | Deciding assay or gate | Grounding principles | Reckoning locus |"
+CONFORMANCE_IDS = ["DS1", "DF1", "DF2", "DF3", "DF4", "DF5", "DR1"]
+KIND_VOCABULARY = {"checkable", "reckonable"}
+TEST_REFERENCE = re.compile(r"tests/([a-z_]+)\.py::([A-Za-z]+)")
 CONTRAST_FLOOR = 4.5
+
+
+def conformance_rows(text: str) -> list[dict[str, str]] | None:
+    lines = text.splitlines()
+    if CONFORMANCE_HEADER not in lines:
+        return None
+    start = lines.index(CONFORMANCE_HEADER)
+    rows = []
+    for line in lines[start + 2 :]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        rows.append(dict(zip(["id", "layer", "kind", "deciding", "principles", "locus"], cells)))
+    return rows
+
+
+def check_design_contract_document(path: Path) -> list[str]:
+    if not path.is_file():
+        return [f"{path} is missing"]
+    text = path.read_text(encoding="utf-8")
+    failures = []
+    for section in DESIGN_REQUIRED_SECTIONS:
+        if section not in text:
+            failures.append(f"missing section: {section}")
+    rows = conformance_rows(text)
+    if rows is None:
+        failures.append("missing conformance table header")
+        rows = []
+    row_ids = [row.get("id", "") for row in rows]
+    if row_ids != CONFORMANCE_IDS:
+        failures.append(f"conformance ids {row_ids} are not {CONFORMANCE_IDS}")
+    for row in rows:
+        row_id = row.get("id", "?")
+        kind = row.get("kind", "")
+        deciding = row.get("deciding", "")
+        principles = row.get("principles", "")
+        locus = row.get("locus", "")
+        if kind not in KIND_VOCABULARY:
+            failures.append(f"{row_id}: kind {kind!r} is outside checkable|reckonable")
+            continue
+        if kind == "checkable":
+            references = TEST_REFERENCE.findall(deciding)
+            if not references:
+                failures.append(f"{row_id}: checkable row names no deciding assay")
+            for module_name, class_name in references:
+                try:
+                    module = importlib.import_module(f"tests.{module_name}")
+                except ModuleNotFoundError:
+                    failures.append(f"{row_id}: deciding assay tests/{module_name}.py does not resolve")
+                    continue
+                if not isinstance(getattr(module, class_name, None), type):
+                    failures.append(
+                        f"{row_id}: deciding assay tests/{module_name}.py::{class_name} does not resolve"
+                    )
+            for cell_name, cell in [("principles", principles), ("locus", locus)]:
+                if cell != "—":
+                    failures.append(f"{row_id}: checkable row spends judgment in its {cell_name} cell: {cell!r}")
+        else:
+            if deciding in {"", "—"}:
+                failures.append(f"{row_id}: reckonable row binds no gate")
+            if TEST_REFERENCE.search(deciding):
+                failures.append(f"{row_id}: reckonable row is decided by a test reference: {deciding!r}")
+            if principles in {"", "—"}:
+                failures.append(f"{row_id}: reckonable row names no grounding principles")
+            if locus in {"", "—"}:
+                failures.append(f"{row_id}: reckonable row names no reckoning locus")
+    commits = set(
+        re.findall(r"raw\.githubusercontent\.com/tesserine/commons/([0-9a-f]{7,40})/design/v1", text)
+    )
+    if commits != {DESIGN_COMMIT}:
+        failures.append(f"declared design citation commits {sorted(commits)} are not [{DESIGN_COMMIT!r}]")
+    versions = set(re.findall(r"semver `([^`]+)`", text))
+    if versions != {DESIGN_VERSION}:
+        failures.append(f"declared design semver {sorted(versions)} is not [{DESIGN_VERSION!r}]")
+    failures.extend(check_markdown_links(path, text))
+    return failures
+
+
+def mutated_design_document_failures(mutate) -> list[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "design.md"
+        copy.write_text(mutate(DESIGN_CONTRACT_PATH.read_text(encoding="utf-8")), encoding="utf-8")
+        return check_design_contract_document(copy)
+
+
+def blank_dr1_principles(text: str) -> str:
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("| DR1 |"):
+            cells = line.strip("|").split("|")
+            cells[4] = " — "
+            lines[index] = "|" + "|".join(cells) + "|"
+    return "\n".join(lines) + "\n"
+
+
+class DesignContractDocumentTests(unittest.TestCase):
+    def test_design_contract_structure_typed_table_citation_and_links(self) -> None:
+        self.assertEqual([], check_design_contract_document(DESIGN_CONTRACT_PATH))
+
+    def test_document_negative_rejects_kind_outside_the_vocabulary(self) -> None:
+        failures = mutated_design_document_failures(
+            lambda text: text.replace("| checkable |", "| vibes |", 1)
+        )
+        self.assertTrue(any("outside checkable|reckonable" in failure for failure in failures))
+
+    def test_document_negative_rejects_blanked_and_unresolved_deciding_cells(self) -> None:
+        failures = mutated_design_document_failures(
+            lambda text: text.replace(
+                "| `tests/test_design.py::DesignContrastFloorTests` |", "| — |", 1
+            ).replace("DesignSemanticsFloorTests", "NoSuchFloorTests")
+        )
+        self.assertTrue(any("DF1: checkable row names no deciding assay" in failure for failure in failures))
+        self.assertTrue(
+            any("tests/test_design.py::NoSuchFloorTests does not resolve" in failure for failure in failures)
+        )
+
+    def test_document_negative_rejects_blanked_reckonable_principles(self) -> None:
+        failures = mutated_design_document_failures(blank_dr1_principles)
+        self.assertTrue(
+            any("DR1: reckonable row names no grounding principles" in failure for failure in failures)
+        )
+
+    def test_document_negative_rejects_dropped_section_and_dangling_link(self) -> None:
+        failures = mutated_design_document_failures(
+            lambda text: text.replace("## Floors\n", "") + "\n[bad](missing.md)\n"
+        )
+        self.assertTrue(any("missing section: ## Floors" in failure for failure in failures))
+        self.assertTrue(any("links to missing" in failure for failure in failures))
 ELEMENT_SELECTOR = re.compile(r"[a-z][a-z0-9]*")
 CLASS_SELECTOR = re.compile(r"\.[a-z0-9-]+")
 SECTIONING_TAGS = {"main", "section", "article", "aside", "nav"}
