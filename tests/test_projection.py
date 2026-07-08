@@ -95,6 +95,15 @@ def copy_configured_feed_location_corpus(root: Path) -> tuple[Path, str, str]:
     return corpus, ledger_location, telemetry_location
 
 
+def copy_missing_section_description_corpus(root: Path) -> tuple[Path, dict, str]:
+    corpus = copy_fixture_corpus(root)
+    masthead = read_json(corpus / "masthead.json")
+    section = next(item for item in masthead["sections"] if item["section_id"] == "operations")
+    removed_description = section.pop("description")
+    write_json(corpus / "masthead.json", masthead)
+    return corpus, section, removed_description
+
+
 def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
@@ -679,6 +688,25 @@ class ProjectionRenderedCompletenessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = project_fixture(Path(tmp))
             self.assertEqual([], check_rendered_completeness(output))
+
+    def test_section_page_renders_when_optional_description_is_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus, section, removed_description = copy_missing_section_description_corpus(
+                root / "missing-section-description"
+            )
+            output = root / "published"
+
+            validator_for("section").validate(section)
+            project(corpus, DESIGN_ROOT, output)
+
+            section_page = output / "sections" / section["section_id"] / "index.html"
+            self.assertTrue(section_page.is_file())
+            page_text = section_page.read_text(encoding="utf-8")
+            self.assertIn(f'data-artifact-id="{section["section_id"]}"', page_text)
+            self.assertIn(f"<span>{section['name']}</span>", page_text)
+            self.assertNotIn(removed_description, page_text)
+            self.assertEqual([], check_rendered_completeness(output, corpus))
 
     def test_rendered_route_guard_rejects_identifier_route_traversal(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

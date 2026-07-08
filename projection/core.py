@@ -336,7 +336,10 @@ def _front_page(corpus: dict[str, Any]) -> str:
 
 
 def _section_page(corpus: dict[str, Any], section: dict[str, Any]) -> str:
-    values = [section["section_id"], section["name"], section["description"]]
+    values = [section["section_id"], section["name"]]
+    description = section.get("description")
+    if description is not None:
+        values.append(description)
     for edition_record in corpus["editions"]:
         edition = edition_record["edition"]
         for member in edition["members"]:
