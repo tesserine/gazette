@@ -744,6 +744,40 @@ class ProjectionRenderedCompletenessTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, label):
                         project(corpus, DESIGN_ROOT, root / f"out-route-{index}")
 
+    def test_rendered_route_guard_rejects_duplicate_artifact_route_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            duplicate_edition = copy_fixture_corpus(root / "duplicate-edition")
+            ledger = read_json(duplicate_edition / "ledger.json")
+            edition = read_json(duplicate_edition / "editions" / "001.json")
+            duplicate_key = "001-copy"
+            ledger["issues_published"].append(duplicate_key)
+            write_json(duplicate_edition / "ledger.json", ledger)
+            write_json(duplicate_edition / "editions" / f"{duplicate_key}.json", edition)
+            validator_for("ledger").validate(ledger)
+            validator_for("edition").validate(edition)
+            output = root / "out-duplicate-edition"
+            with self.assertRaisesRegex(ValueError, r"duplicate rendered route: editions/001/index\.html"):
+                project(duplicate_edition, DESIGN_ROOT, output)
+            self.assertFalse(any(output.rglob("*")))
+
+            duplicate_story = copy_fixture_corpus(root / "duplicate-story")
+            source_edition = read_json(duplicate_story / "editions" / "001.json")
+            story = next(member for member in source_edition["members"] if member["content_type"] == "story")
+            target_path = duplicate_story / "editions" / "002.json"
+            target_edition = read_json(target_path)
+            target_edition["members"].append(story)
+            write_json(target_path, target_edition)
+            validator_for("edition").validate(target_edition)
+            output = root / "out-duplicate-story"
+            with self.assertRaisesRegex(
+                ValueError,
+                r"duplicate rendered route: stories/weforge-001-c1/index\.html",
+            ):
+                project(duplicate_story, DESIGN_ROOT, output)
+            self.assertFalse(any(output.rglob("*")))
+
     def test_rendered_completeness_negative_rejects_deleted_story_and_quiet_edition(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = project_fixture(Path(tmp))

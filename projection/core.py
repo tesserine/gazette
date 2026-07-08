@@ -185,6 +185,7 @@ def project(
     corpus = load_corpus(corpus_root)
     pages = _pages(corpus)
 
+    _guard_duplicate_rendered_routes(pages)
     _guard_reserved_output_paths(corpus, pages)
     _copy_machine_layer(corpus, output_root)
     _write_text(output_root / "assets" / "derived.css", build_derived_css(design))
@@ -194,6 +195,18 @@ def project(
             destination,
             _document(corpus["masthead"]["name"], title, artifact, body),
         )
+
+
+def _guard_duplicate_rendered_routes(pages: list[tuple[str, str, str, str]]) -> None:
+    seen: dict[Path, str] = {}
+    for relative_path, title, artifact, _ in pages:
+        rendered_route = Path(relative_path)
+        if rendered_route in seen:
+            raise ValueError(
+                "duplicate rendered route: "
+                f"{rendered_route.as_posix()} from {seen[rendered_route]} and {title} ({artifact})"
+            )
+        seen[rendered_route] = f"{title} ({artifact})"
 
 
 def _guard_reserved_output_paths(corpus: dict[str, Any], pages: list[tuple[str, str, str, str]]) -> None:

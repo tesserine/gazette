@@ -26,9 +26,9 @@ state their condition in the route and feed cells.
 | Section page | `/sections/<section_id>/index.html` | masthead, section, story, panel | `masthead.json` |
 | Edition page | `/editions/<edition_id>/index.html` | masthead, edition, story, panel | `editions/<key>.json`, where `<key>` is the ledger `issues_published` key that loaded the edition |
 | Story page | `/stories/<story_id>/index.html` | masthead, story | `editions/<key>.json`, where `<key>` is the ledger `issues_published` key that loaded the containing edition |
-| Statistics dashboard | `/statistics/index.html` when telemetry is present | masthead, panel, metric, series, telemetry, telemetry_payload | `telemetry.json` when present |
-| Archive | `/archive/index.html` | masthead, ledger, edition, story | `ledger.json` |
-| Machine feeds | `masthead.json`, `ledger.json`, `telemetry.json`, `editions/<key>.json` | masthead, section, edition, story, panel, ledger, metric, series, telemetry, telemetry_payload | root machine entry |
+| Statistics dashboard | `/statistics/index.html` when telemetry is present | masthead, panel, metric, series, telemetry, telemetry_payload | ledger `telemetry_location` when present |
+| Archive | `/archive/index.html` | masthead, ledger, edition, story | masthead `ledger_location` |
+| Machine feeds | `masthead.json`, masthead `ledger_location`, ledger `telemetry_location` when present, `editions/<key>.json` | masthead, section, edition, story, panel, ledger, metric, series, telemetry, telemetry_payload | configured machine paths |
 
 Routes derive from corpus identity. The output root is the deployment target;
 the corpus never carries HTML routes.
