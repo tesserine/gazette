@@ -13,9 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the existence proof that methodologies generalize beyond code, with the
   grounding floor, qualified claims, and archive-gaps-as-news discipline
   surfaced up front; the source-of-truth map linked directly.
+- README now points at the projection contract, and the new projection surface
+  keeps the published-paper seam explicit in-repo.
 
 ### Added
 
+- `contracts/projection.md`, `projection/` with vendored `design/v1`
+  members, the offline projection renderer, and the contract harness for
+  determinism, inventory joins, rendered completeness, feed validation,
+  origination, and design closure.
 - `contracts/telemetry.md`, telemetry schemas, a maintained
   `examples/weforge-gazette/telemetry.json` corpus, the edition-005
   trend-to-lede worked example, and gates for telemetry reachability,
