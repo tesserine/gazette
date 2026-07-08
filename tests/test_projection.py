@@ -79,6 +79,22 @@ def copy_b5_distinct_ledger_key_corpus(root: Path) -> tuple[Path, str, str, str]
     return corpus, ledger_key, edition["edition_id"], story_id
 
 
+def copy_configured_feed_location_corpus(root: Path) -> tuple[Path, str, str]:
+    corpus = copy_fixture_corpus(root)
+    masthead = read_json(corpus / "masthead.json")
+    ledger = read_json(corpus / "ledger.json")
+    ledger_location = "machine/archive-feed.json"
+    telemetry_location = "machine/statistics-feed.json"
+    (corpus / "machine").mkdir()
+    (corpus / "ledger.json").rename(corpus / ledger_location)
+    (corpus / "telemetry.json").rename(corpus / telemetry_location)
+    masthead["ledger_location"] = ledger_location
+    ledger["telemetry_location"] = telemetry_location
+    write_json(corpus / "masthead.json", masthead)
+    write_json(corpus / ledger_location, ledger)
+    return corpus, ledger_location, telemetry_location
+
+
 def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
@@ -511,6 +527,34 @@ class ProjectionFeedTests(unittest.TestCase):
             self.assertEqual([], check_feed_layer(output, corpus))
             self.assertEqual([], check_rendered_completeness(output, corpus))
 
+    def test_archive_and_statistics_citations_use_configured_feed_locations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus, ledger_location, telemetry_location = copy_configured_feed_location_corpus(
+                root / "configured-feeds"
+            )
+            output = root / "published"
+
+            project(corpus, DESIGN_ROOT, output)
+
+            archive_page = output / "archive" / "index.html"
+            statistics_page = output / "statistics" / "index.html"
+            self.assertTrue((output / ledger_location).is_file())
+            self.assertTrue((output / telemetry_location).is_file())
+            self.assertFalse((output / "ledger.json").exists())
+            self.assertFalse((output / "telemetry.json").exists())
+            self.assertIn(
+                f"<span>Citation</span><span>{ledger_location}</span>",
+                archive_page.read_text(encoding="utf-8"),
+            )
+            self.assertIn(
+                f"<span>Citation</span><span>{telemetry_location}</span>",
+                statistics_page.read_text(encoding="utf-8"),
+            )
+            self.assertEqual([], check_cited_feeds_exist(output))
+            self.assertEqual([], check_feed_layer(output, corpus))
+            self.assertEqual([], check_rendered_completeness(output, corpus))
+
     def test_feed_path_guard_rejects_absolute_and_parent_escaping_paths(self) -> None:
         cases = [
             ("ledger_location", lambda corpus: (corpus / "masthead.json", "ledger_location", str(corpus / "ledger.json"))),
@@ -535,6 +579,22 @@ class ProjectionFeedTests(unittest.TestCase):
             write_json(corpus / "ledger.json", ledger)
             with self.assertRaisesRegex(ValueError, "edition key"):
                 project(corpus, DESIGN_ROOT, root / "out-edition-key")
+
+    def test_feed_path_guard_rejects_reserved_generated_output_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus = copy_fixture_corpus(root / "route-collision")
+            masthead = read_json(corpus / "masthead.json")
+            ledger = read_json(corpus / "ledger.json")
+            collision = Path("archive/index.html")
+            (corpus / collision.parent).mkdir()
+            write_json(corpus / collision, ledger)
+            (corpus / "ledger.json").unlink()
+            masthead["ledger_location"] = collision.as_posix()
+            write_json(corpus / "masthead.json", masthead)
+
+            with self.assertRaisesRegex(ValueError, "reserved generated output path"):
+                project(corpus, DESIGN_ROOT, root / "published")
 
     def test_feed_negative_rejects_removed_panel_and_broken_entry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -572,6 +632,29 @@ class ProjectionFeedTests(unittest.TestCase):
 
             failures = check_cited_feeds_exist(output)
             self.assertTrue(any(f"cites missing feed: {missing_feed}" in failure for failure in failures))
+
+    def test_cited_feed_negative_rejects_default_names_for_configured_feed_locations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus, ledger_location, telemetry_location = copy_configured_feed_location_corpus(
+                root / "configured-feeds"
+            )
+            output = root / "published"
+            project(corpus, DESIGN_ROOT, output)
+
+            replacements = [
+                (output / "archive" / "index.html", ledger_location, "ledger.json"),
+                (output / "statistics" / "index.html", telemetry_location, "telemetry.json"),
+            ]
+            for path, configured, default in replacements:
+                path.write_text(
+                    path.read_text(encoding="utf-8").replace(configured, default),
+                    encoding="utf-8",
+                )
+
+            failures = check_cited_feeds_exist(output)
+            self.assertTrue(any("cites missing feed: ledger.json" in failure for failure in failures))
+            self.assertTrue(any("cites missing feed: telemetry.json" in failure for failure in failures))
 
     def test_telemetry_absent_corpus_omits_dashboard_and_has_no_missing_cited_feed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

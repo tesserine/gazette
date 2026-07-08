@@ -183,10 +183,12 @@ def project(
 
     design = load_design(design_root)
     corpus = load_corpus(corpus_root)
+    pages = _pages(corpus)
 
+    _guard_reserved_output_paths(corpus, pages)
     _copy_machine_layer(corpus, output_root)
     _write_text(output_root / "assets" / "derived.css", build_derived_css(design))
-    for relative_path, title, artifact, body in _pages(corpus):
+    for relative_path, title, artifact, body in pages:
         destination = _contained_path(output_root, relative_path, "rendered route")
         _write_text(
             destination,
@@ -194,8 +196,31 @@ def project(
         )
 
 
-def _copy_machine_layer(corpus: dict[str, Any], output_root: Path) -> None:
-    root = corpus["root"]
+def _guard_reserved_output_paths(corpus: dict[str, Any], pages: list[tuple[str, str, str, str]]) -> None:
+    generated_paths = [Path("assets/derived.css")]
+    generated_paths.extend(Path(relative_path) for relative_path, _, _, _ in pages)
+    for feed_path in _machine_feed_paths(corpus):
+        for generated_path in generated_paths:
+            if _paths_overlap(feed_path, generated_path):
+                raise ValueError(
+                    "machine feed path collides with reserved generated output path: "
+                    f"{feed_path.as_posix()} conflicts with {generated_path.as_posix()}"
+                )
+
+
+def _paths_overlap(first: Path, second: Path) -> bool:
+    return first == second or _is_relative_to(first, second) or _is_relative_to(second, first)
+
+
+def _is_relative_to(path: Path, possible_parent: Path) -> bool:
+    try:
+        path.relative_to(possible_parent)
+    except ValueError:
+        return False
+    return path != possible_parent
+
+
+def _machine_feed_paths(corpus: dict[str, Any]) -> list[Path]:
     masthead = corpus["masthead"]
     ledger = corpus["ledger"]
     paths = [Path("masthead.json"), Path(masthead["ledger_location"])]
@@ -205,7 +230,12 @@ def _copy_machine_layer(corpus: dict[str, Any], output_root: Path) -> None:
         Path(masthead["editions_home"]) / f"{edition_id}.json"
         for edition_id in ledger["issues_published"]
     )
-    for relative_path in paths:
+    return paths
+
+
+def _copy_machine_layer(corpus: dict[str, Any], output_root: Path) -> None:
+    root = corpus["root"]
+    for relative_path in _machine_feed_paths(corpus):
         source = _contained_path(root, relative_path, f"feed source {relative_path}")
         destination = _contained_path(output_root, relative_path, f"feed destination {relative_path}")
         _copy_file(source, destination)
@@ -214,10 +244,17 @@ def _copy_machine_layer(corpus: dict[str, Any], output_root: Path) -> None:
 def _pages(corpus: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     pages = [
         ("index.html", corpus["masthead"]["name"], "masthead.json", _front_page(corpus)),
-        ("archive/index.html", "Archive", "ledger.json", _archive_page(corpus)),
+        ("archive/index.html", "Archive", corpus["masthead"]["ledger_location"], _archive_page(corpus)),
     ]
     if corpus["telemetry"]:
-        pages.append(("statistics/index.html", "Statistics", "telemetry.json", _statistics_page(corpus)))
+        pages.append(
+            (
+                "statistics/index.html",
+                "Statistics",
+                corpus["ledger"]["telemetry_location"],
+                _statistics_page(corpus),
+            )
+        )
     for section in sorted(corpus["masthead"]["sections"], key=lambda item: item["section_id"]):
         section_id = _route_component(section["section_id"], "section_id")
         pages.append(
