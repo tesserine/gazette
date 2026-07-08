@@ -105,6 +105,24 @@ def _copy_file(source: Path, destination: Path) -> None:
     shutil.copyfile(source, destination)
 
 
+def _contained_path(root: Path, relative_path: Path | str, label: str) -> Path:
+    path = Path(relative_path)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"{label} must be a relative path contained by {root}: {path}")
+    resolved = (root / path).resolve()
+    try:
+        resolved.relative_to(root)
+    except ValueError as exc:
+        raise ValueError(f"{label} escapes {root}: {path}") from exc
+    return resolved
+
+
+def _route_component(value: str, label: str) -> str:
+    if value in {"", ".", ".."} or "/" in value or "\\" in value:
+        raise ValueError(f"{label} must be a single route component: {value}")
+    return value
+
+
 def _canonical_url(filename: str) -> str:
     return f"{DESIGN_CANONICAL_BASE}/{filename}"
 
@@ -124,13 +142,21 @@ def load_design(design_root: Path) -> dict[str, dict[str, Any]]:
 
 
 def load_corpus(corpus_root: Path) -> dict[str, Any]:
-    masthead = _read_json(corpus_root / "masthead.json")
-    ledger = _read_json(corpus_root / masthead["ledger_location"])
+    corpus_root = Path(corpus_root).resolve()
+    masthead = _read_json(_contained_path(corpus_root, "masthead.json", "masthead location"))
+    ledger = _read_json(_contained_path(corpus_root, masthead["ledger_location"], "ledger_location"))
     telemetry = None
     if ledger.get("telemetry_location"):
-        telemetry = _read_json(corpus_root / ledger["telemetry_location"])
+        telemetry = _read_json(_contained_path(corpus_root, ledger["telemetry_location"], "telemetry_location"))
+    _contained_path(corpus_root, masthead["editions_home"], "editions_home")
     editions = [
-        _read_json(corpus_root / masthead["editions_home"] / f"{edition_id}.json")
+        _read_json(
+            _contained_path(
+                corpus_root,
+                Path(masthead["editions_home"]) / f"{edition_id}.json",
+                f"edition key {edition_id}",
+            )
+        )
         for edition_id in ledger["issues_published"]
     ]
     return {
@@ -161,8 +187,9 @@ def project(
     _copy_machine_layer(corpus, output_root)
     _write_text(output_root / "assets" / "derived.css", build_derived_css(design))
     for relative_path, title, artifact, body in _pages(corpus):
+        destination = _contained_path(output_root, relative_path, "rendered route")
         _write_text(
-            output_root / relative_path,
+            destination,
             _document(corpus["masthead"]["name"], title, artifact, body),
         )
 
@@ -179,40 +206,46 @@ def _copy_machine_layer(corpus: dict[str, Any], output_root: Path) -> None:
         for edition_id in ledger["issues_published"]
     )
     for relative_path in paths:
-        _copy_file(root / relative_path, output_root / relative_path)
+        source = _contained_path(root, relative_path, f"feed source {relative_path}")
+        destination = _contained_path(output_root, relative_path, f"feed destination {relative_path}")
+        _copy_file(source, destination)
 
 
 def _pages(corpus: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     pages = [
         ("index.html", corpus["masthead"]["name"], "masthead.json", _front_page(corpus)),
-        ("statistics/index.html", "Statistics", "telemetry.json", _statistics_page(corpus)),
         ("archive/index.html", "Archive", "ledger.json", _archive_page(corpus)),
     ]
+    if corpus["telemetry"]:
+        pages.append(("statistics/index.html", "Statistics", "telemetry.json", _statistics_page(corpus)))
     for section in sorted(corpus["masthead"]["sections"], key=lambda item: item["section_id"]):
+        section_id = _route_component(section["section_id"], "section_id")
         pages.append(
             (
-                f"sections/{section['section_id']}/index.html",
+                f"sections/{section_id}/index.html",
                 section["name"],
                 "masthead.json",
                 _section_page(corpus, section),
             )
         )
     for edition in corpus["editions"]:
+        edition_id = _route_component(edition["edition_id"], "edition_id")
         pages.append(
             (
-                f"editions/{edition['edition_id']}/index.html",
+                f"editions/{edition_id}/index.html",
                 edition["title"],
-                f"editions/{edition['edition_id']}.json",
+                f"editions/{edition_id}.json",
                 _edition_page(edition),
             )
         )
         for member in edition["members"]:
             if member["content_type"] == "story":
+                story_id = _route_component(member["story_id"], "story_id")
                 pages.append(
                     (
-                        f"stories/{member['story_id']}/index.html",
+                        f"stories/{story_id}/index.html",
                         member["headline"],
-                        f"editions/{edition['edition_id']}.json",
+                        f"editions/{edition_id}.json",
                         _story_page(member),
                     )
                 )

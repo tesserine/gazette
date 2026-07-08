@@ -59,6 +59,16 @@ def project_fixture(root: Path) -> Path:
     return output
 
 
+def copy_fixture_corpus(root: Path) -> Path:
+    corpus = root / "corpus"
+    shutil.copytree(CORPUS_ROOT, corpus)
+    return corpus
+
+
+def write_json(path: Path, payload: dict) -> None:
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
 def relative_files(root: Path) -> dict[str, Path]:
     return {
         path.relative_to(root).as_posix(): path
@@ -207,7 +217,7 @@ def corpus_identity_sets(corpus: dict) -> dict[str, set[str]]:
     return identities
 
 
-def check_feed_layer(output: Path) -> list[str]:
+def check_feed_layer(output: Path, corpus_root: Path = CORPUS_ROOT) -> list[str]:
     failures = []
     try:
         published = load_corpus(output)
@@ -224,9 +234,9 @@ def check_feed_layer(output: Path) -> list[str]:
     except ValidationError as exc:
         failures.append(f"feed validation failed: {exc.message}")
 
-    original = load_corpus(CORPUS_ROOT)
+    original = load_corpus(corpus_root)
     for relative_path in original["paths"]:
-        if (CORPUS_ROOT / relative_path).read_bytes() != (output / relative_path).read_bytes():
+        if (corpus_root / relative_path).read_bytes() != (output / relative_path).read_bytes():
             failures.append(f"feed is not byte-identical: {relative_path.as_posix()}")
     if corpus_identity_sets(original) != corpus_identity_sets(published):
         failures.append("feed coverage differs from corpus")
@@ -235,9 +245,10 @@ def check_feed_layer(output: Path) -> list[str]:
     return failures
 
 
-def check_rendered_completeness(output: Path) -> list[str]:
+def check_rendered_completeness(output: Path, corpus_root: Path = CORPUS_ROOT) -> list[str]:
     failures = []
-    corpus = load_corpus(CORPUS_ROOT)
+    corpus = load_corpus(corpus_root)
+    has_telemetry = corpus["telemetry"] is not None
     for section in corpus["masthead"]["sections"]:
         require_file(failures, output / "sections" / section["section_id"] / "index.html", section["section_id"])
     for edition in corpus["editions"]:
@@ -245,14 +256,25 @@ def check_rendered_completeness(output: Path) -> list[str]:
         for member in edition["members"]:
             if member["content_type"] == "story":
                 require_contains(failures, output / "stories" / member["story_id"] / "index.html", f'data-artifact-id="{member["story_id"]}"')
-            if member["content_type"] == "panel":
+            if has_telemetry and member["content_type"] == "panel":
                 require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{member["panel_id"]}"')
-    for series in corpus["telemetry"]["series"]:
-        require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{series["series_id"]}"')
-    for metric in corpus["telemetry"]["metrics"]:
-        require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{metric["metric_id"]}"')
+    if has_telemetry:
+        for series in corpus["telemetry"]["series"]:
+            require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{series["series_id"]}"')
+        for metric in corpus["telemetry"]["metrics"]:
+            require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{metric["metric_id"]}"')
     for thread in corpus["ledger"]["open_threads"]:
         require_contains(failures, output / "archive" / "index.html", thread["thread_id"])
+    return failures
+
+
+def check_cited_feeds_exist(output: Path) -> list[str]:
+    failures = []
+    pattern = re.compile(r"<span>(?:Record|Citation)</span><span>([^<]+)</span>")
+    for path in sorted(output.rglob("*.html")):
+        for cited in pattern.findall(path.read_text(encoding="utf-8")):
+            if cited.endswith(".json") and not (output / cited).is_file():
+                failures.append(f"{path.relative_to(output).as_posix()} cites missing feed: {cited}")
     return failures
 
 
@@ -456,6 +478,31 @@ class ProjectionFeedTests(unittest.TestCase):
             output = project_fixture(Path(tmp))
             self.assertEqual([], check_feed_layer(output))
 
+    def test_feed_path_guard_rejects_absolute_and_parent_escaping_paths(self) -> None:
+        cases = [
+            ("ledger_location", lambda corpus: (corpus / "masthead.json", "ledger_location", str(corpus / "ledger.json"))),
+            ("telemetry_location", lambda corpus: (corpus / "ledger.json", "telemetry_location", "../telemetry.json")),
+            ("editions_home", lambda corpus: (corpus / "masthead.json", "editions_home", "../editions")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for index, (label, mutate) in enumerate(cases):
+                with self.subTest(label=label):
+                    corpus = copy_fixture_corpus(root / f"case-{index}")
+                    path, field, value = mutate(corpus)
+                    payload = read_json(path)
+                    payload[field] = value
+                    write_json(path, payload)
+                    with self.assertRaisesRegex(ValueError, label):
+                        project(corpus, DESIGN_ROOT, root / f"out-{index}")
+
+            corpus = copy_fixture_corpus(root / "case-edition-key")
+            ledger = read_json(corpus / "ledger.json")
+            ledger["issues_published"][0] = "../outside"
+            write_json(corpus / "ledger.json", ledger)
+            with self.assertRaisesRegex(ValueError, "edition key"):
+                project(corpus, DESIGN_ROOT, root / "out-edition-key")
+
     def test_feed_negative_rejects_removed_panel_and_broken_entry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -472,12 +519,65 @@ class ProjectionFeedTests(unittest.TestCase):
             entry_failures = check_feed_layer(broken_entry)
             self.assertTrue(any("canonical path missing file" in failure for failure in entry_failures))
 
+    def test_telemetry_absent_corpus_omits_dashboard_and_has_no_missing_cited_feed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus = copy_fixture_corpus(root / "telemetry-absent")
+            ledger = read_json(corpus / "ledger.json")
+            ledger.pop("telemetry_location")
+            write_json(corpus / "ledger.json", ledger)
+            (corpus / "telemetry.json").unlink()
+
+            output = root / "published"
+            project(corpus, DESIGN_ROOT, output)
+
+            self.assertFalse((output / "statistics" / "index.html").exists())
+            self.assertEqual([], check_rendered_completeness(output, corpus))
+            self.assertEqual([], check_feed_layer(output, corpus))
+            self.assertEqual([], check_cited_feeds_exist(output))
+
 
 class ProjectionRenderedCompletenessTests(unittest.TestCase):
     def test_every_fixture_artifact_has_its_declared_rendered_surface(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = project_fixture(Path(tmp))
             self.assertEqual([], check_rendered_completeness(output))
+
+    def test_rendered_route_guard_rejects_identifier_route_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                (
+                    "section_id",
+                    lambda corpus: (
+                        corpus / "masthead.json",
+                        lambda payload: payload["sections"][0].__setitem__("section_id", "../../outside"),
+                    ),
+                ),
+                (
+                    "edition_id",
+                    lambda corpus: (
+                        corpus / "editions" / "001.json",
+                        lambda payload: payload.__setitem__("edition_id", "../../outside"),
+                    ),
+                ),
+                (
+                    "story_id",
+                    lambda corpus: (
+                        corpus / "editions" / "001.json",
+                        lambda payload: payload["members"][0].__setitem__("story_id", "../../outside"),
+                    ),
+                ),
+            ]
+            for index, (label, target) in enumerate(cases):
+                with self.subTest(label=label):
+                    corpus = copy_fixture_corpus(root / f"route-{index}")
+                    path, mutate = target(corpus)
+                    payload = read_json(path)
+                    mutate(payload)
+                    write_json(path, payload)
+                    with self.assertRaisesRegex(ValueError, label):
+                        project(corpus, DESIGN_ROOT, root / f"out-route-{index}")
 
     def test_rendered_completeness_negative_rejects_deleted_story_and_quiet_edition(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

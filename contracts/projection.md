@@ -17,7 +17,8 @@ vendored citation in [tokens.json](../projection/design/v1/tokens.json),
 ## Surface Inventory
 
 Every surface names the types it renders. The `Renders` column is the
-machine-joinable inventory used by the projection gate.
+machine-joinable inventory used by the projection gate. Conditional surfaces
+state their condition in the route and feed cells.
 
 | Surface | Route | Renders | Feed |
 |---------|-------|---------|------|
@@ -25,7 +26,7 @@ machine-joinable inventory used by the projection gate.
 | Section page | `/sections/<section_id>/index.html` | masthead, section, story, panel | `masthead.json` |
 | Edition page | `/editions/<edition_id>/index.html` | masthead, edition, story, panel | `editions/<edition_id>.json` |
 | Story page | `/stories/<story_id>/index.html` | masthead, story | `editions/<edition_id>.json` |
-| Statistics dashboard | `/statistics/index.html` | masthead, panel, metric, series, telemetry, telemetry_payload | `telemetry.json` |
+| Statistics dashboard | `/statistics/index.html` when telemetry is present | masthead, panel, metric, series, telemetry, telemetry_payload | `telemetry.json` when present |
 | Archive | `/archive/index.html` | masthead, ledger, edition, story | `ledger.json` |
 | Machine feeds | `masthead.json`, `ledger.json`, `telemetry.json`, `editions/<edition_id>.json` | masthead, section, edition, story, panel, ledger, metric, series, telemetry, telemetry_payload | root machine entry |
 
@@ -105,7 +106,7 @@ Every projection-facing criterion is typed here.
 | B1 | checkable and reckonable | `tests/test_projection.py::ProjectionContractDocumentTests` checks this document's sections, links, conformance rows, and routing locus; verification attests the row coverage. |
 | B2 | checkable | `tests/test_projection.py::ProjectionDeterminismTests` projects twice and compares the whole tree byte-for-byte. |
 | B3 | checkable | `tests/test_projection.py::ProjectionInventoryTests` joins this inventory against the imported paper content type lists. |
-| B4 | checkable | `tests/test_projection.py::ProjectionRenderedCompletenessTests` joins corpus artifacts to rendered pages and dashboard instances. |
+| B4 | checkable | `tests/test_projection.py::ProjectionRenderedCompletenessTests` joins corpus artifacts to rendered pages, and the statistics dashboard renders for every corpus that declares telemetry. |
 | B5 | checkable | `tests/test_projection.py::ProjectionFeedTests` validates feeds, coverage, and the published canonical path. |
 | B6 | checkable and reckonable | `tests/test_projection.py::ProjectionOriginationTests` checks atomic text membership and seeded fabrications; verification attests the chrome boundary. |
 | B7 | checkable | `tests/test_projection.py::ProjectionDesignClosureTests` resolves design references and runs seeded off-substrate negatives. |
@@ -130,4 +131,5 @@ corpus, and every design value traces to `design/v1`.
 
 Positive Form governs the durable definitions in this document: determinism
 holds, the inventory is complete, feeds validate and cover, rendered facts trace,
-and design values close over the cited member set.
+the statistics dashboard renders for every corpus that declares telemetry, and
+design values close over the cited member set.
