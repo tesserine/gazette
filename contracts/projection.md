@@ -24,11 +24,11 @@ state their condition in the route and feed cells.
 |---------|-------|---------|------|
 | Front page | `/index.html` | masthead, section, ledger, edition | `masthead.json` |
 | Section page | `/sections/<section_id>/index.html` | masthead, section, story, panel | `masthead.json` |
-| Edition page | `/editions/<edition_id>/index.html` | masthead, edition, story, panel | `editions/<edition_id>.json` |
-| Story page | `/stories/<story_id>/index.html` | masthead, story | `editions/<edition_id>.json` |
+| Edition page | `/editions/<edition_id>/index.html` | masthead, edition, story, panel | `editions/<key>.json`, where `<key>` is the ledger `issues_published` key that loaded the edition |
+| Story page | `/stories/<story_id>/index.html` | masthead, story | `editions/<key>.json`, where `<key>` is the ledger `issues_published` key that loaded the containing edition |
 | Statistics dashboard | `/statistics/index.html` when telemetry is present | masthead, panel, metric, series, telemetry, telemetry_payload | `telemetry.json` when present |
 | Archive | `/archive/index.html` | masthead, ledger, edition, story | `ledger.json` |
-| Machine feeds | `masthead.json`, `ledger.json`, `telemetry.json`, `editions/<edition_id>.json` | masthead, section, edition, story, panel, ledger, metric, series, telemetry, telemetry_payload | root machine entry |
+| Machine feeds | `masthead.json`, `ledger.json`, `telemetry.json`, `editions/<key>.json` | masthead, section, edition, story, panel, ledger, metric, series, telemetry, telemetry_payload | root machine entry |
 
 Routes derive from corpus identity. The output root is the deployment target;
 the corpus never carries HTML routes.

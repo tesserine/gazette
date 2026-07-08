@@ -149,16 +149,16 @@ def load_corpus(corpus_root: Path) -> dict[str, Any]:
     if ledger.get("telemetry_location"):
         telemetry = _read_json(_contained_path(corpus_root, ledger["telemetry_location"], "telemetry_location"))
     _contained_path(corpus_root, masthead["editions_home"], "editions_home")
-    editions = [
-        _read_json(
+    editions = []
+    for edition_key in ledger["issues_published"]:
+        edition = _read_json(
             _contained_path(
                 corpus_root,
-                Path(masthead["editions_home"]) / f"{edition_id}.json",
-                f"edition key {edition_id}",
+                Path(masthead["editions_home"]) / f"{edition_key}.json",
+                f"edition key {edition_key}",
             )
         )
-        for edition_id in ledger["issues_published"]
-    ]
+        editions.append({"key": edition_key, "edition": edition})
     return {
         "root": corpus_root,
         "masthead": masthead,
@@ -228,13 +228,15 @@ def _pages(corpus: dict[str, Any]) -> list[tuple[str, str, str, str]]:
                 _section_page(corpus, section),
             )
         )
-    for edition in corpus["editions"]:
+    for edition_record in corpus["editions"]:
+        edition = edition_record["edition"]
         edition_id = _route_component(edition["edition_id"], "edition_id")
+        feed = f"{corpus['masthead']['editions_home']}/{edition_record['key']}.json"
         pages.append(
             (
                 f"editions/{edition_id}/index.html",
                 edition["title"],
-                f"editions/{edition_id}.json",
+                feed,
                 _edition_page(edition),
             )
         )
@@ -245,7 +247,7 @@ def _pages(corpus: dict[str, Any]) -> list[tuple[str, str, str, str]]:
                     (
                         f"stories/{story_id}/index.html",
                         member["headline"],
-                        f"editions/{edition_id}.json",
+                        feed,
                         _story_page(member),
                     )
                 )
@@ -298,7 +300,8 @@ def _front_page(corpus: dict[str, Any]) -> str:
 
 def _section_page(corpus: dict[str, Any], section: dict[str, Any]) -> str:
     values = [section["section_id"], section["name"], section["description"]]
-    for edition in corpus["editions"]:
+    for edition_record in corpus["editions"]:
+        edition = edition_record["edition"]
         for member in edition["members"]:
             if member.get("section_id") == section["section_id"]:
                 values.append(member.get("headline") or member.get("title"))
@@ -386,7 +389,8 @@ def _statistics_page(corpus: dict[str, Any]) -> str:
                 {"data-artifact-type": "series", "data-artifact-id": series["series_id"]},
             )
         )
-    for edition in corpus["editions"]:
+    for edition_record in corpus["editions"]:
+        edition = edition_record["edition"]
         for member in edition["members"]:
             if member["content_type"] != "panel":
                 continue

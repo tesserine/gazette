@@ -65,6 +65,20 @@ def copy_fixture_corpus(root: Path) -> Path:
     return corpus
 
 
+def copy_b5_distinct_ledger_key_corpus(root: Path) -> tuple[Path, str, str, str]:
+    corpus = copy_fixture_corpus(root)
+    ledger = read_json(corpus / "ledger.json")
+    original_key = ledger["issues_published"][0]
+    ledger_key = f"{original_key}-feed"
+    edition_path = corpus / "editions" / f"{original_key}.json"
+    edition = read_json(edition_path)
+    edition_path.rename(corpus / "editions" / f"{ledger_key}.json")
+    ledger["issues_published"][0] = ledger_key
+    write_json(corpus / "ledger.json", ledger)
+    story_id = next(member["story_id"] for member in edition["members"] if member["content_type"] == "story")
+    return corpus, ledger_key, edition["edition_id"], story_id
+
+
 def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
@@ -478,6 +492,25 @@ class ProjectionFeedTests(unittest.TestCase):
             output = project_fixture(Path(tmp))
             self.assertEqual([], check_feed_layer(output))
 
+    def test_edition_page_citations_use_ledger_key_feed_when_internal_id_differs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus, ledger_key, edition_id, story_id = copy_b5_distinct_ledger_key_corpus(root / "distinct-key")
+            output = root / "published"
+
+            project(corpus, DESIGN_ROOT, output)
+
+            cited_feed = f"editions/{ledger_key}.json"
+            edition_page = output / "editions" / edition_id / "index.html"
+            story_page = output / "stories" / story_id / "index.html"
+            self.assertTrue((output / cited_feed).is_file())
+            self.assertFalse((output / "editions" / f"{edition_id}.json").exists())
+            self.assertIn(f"<span>Citation</span><span>{cited_feed}</span>", edition_page.read_text(encoding="utf-8"))
+            self.assertIn(f"<span>Citation</span><span>{cited_feed}</span>", story_page.read_text(encoding="utf-8"))
+            self.assertEqual([], check_cited_feeds_exist(output))
+            self.assertEqual([], check_feed_layer(output, corpus))
+            self.assertEqual([], check_rendered_completeness(output, corpus))
+
     def test_feed_path_guard_rejects_absolute_and_parent_escaping_paths(self) -> None:
         cases = [
             ("ledger_location", lambda corpus: (corpus / "masthead.json", "ledger_location", str(corpus / "ledger.json"))),
@@ -518,6 +551,27 @@ class ProjectionFeedTests(unittest.TestCase):
             (broken_entry / "masthead.json").unlink()
             entry_failures = check_feed_layer(broken_entry)
             self.assertTrue(any("canonical path missing file" in failure for failure in entry_failures))
+
+    def test_cited_feed_negative_rejects_edition_id_feed_for_ledger_keyed_corpus(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus, ledger_key, edition_id, story_id = copy_b5_distinct_ledger_key_corpus(root / "distinct-key")
+            output = root / "published"
+            project(corpus, DESIGN_ROOT, output)
+
+            expected_feed = f"editions/{ledger_key}.json"
+            missing_feed = f"editions/{edition_id}.json"
+            for page in [
+                output / "editions" / edition_id / "index.html",
+                output / "stories" / story_id / "index.html",
+            ]:
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace(expected_feed, missing_feed),
+                    encoding="utf-8",
+                )
+
+            failures = check_cited_feeds_exist(output)
+            self.assertTrue(any(f"cites missing feed: {missing_feed}" in failure for failure in failures))
 
     def test_telemetry_absent_corpus_omits_dashboard_and_has_no_missing_cited_feed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
