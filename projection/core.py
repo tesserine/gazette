@@ -19,6 +19,40 @@ DESIGN_FILES = {
     "type_scale": "type-scale.json",
     "section_grammar": "section-grammar.json",
 }
+STRUCTURAL_RESET_ELEMENTS = (
+    "html",
+    "body",
+    "header",
+    "main",
+    "section",
+    "article",
+    "aside",
+    "nav",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "p",
+    "blockquote",
+    "figure",
+    "figcaption",
+    "ul",
+    "ol",
+    "li",
+    "dl",
+    "dt",
+    "dd",
+    "table",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "th",
+    "td",
+)
 
 CHROME = frozenset(
     {
@@ -551,6 +585,7 @@ def build_derived_css(design: dict[str, dict[str, Any]]) -> str:
         lines.append(f"  --ts-{suffix}-size: {member['size']};")
         lines.append(f"  --ts-{suffix}-line-height: {member['line_height']};")
     lines.append("}")
+    lines.extend(_ua_spacing_reset_lines())
     lines.extend(
         [
             "body {",
@@ -560,10 +595,12 @@ def build_derived_css(design: dict[str, dict[str, Any]]) -> str:
             "  font-size: var(--ts-type-body-size);",
             "  line-height: var(--ts-type-body-line-height);",
             "  max-width: var(--ts-measure-reading);",
-            "  margin: var(--ts-space-line);",
             "}",
             "a { color: var(--ts-color-reference); }",
+            "h2, p { margin-block-start: var(--ts-space-line); }",
+            ".ts-section-surface { padding: var(--ts-space-line); }",
             ".ts-section-masthead { border-bottom-width: var(--ts-stroke-hairline); border-bottom-style: solid; border-bottom-color: var(--ts-color-rule); padding-bottom: var(--ts-space-line); margin-bottom: var(--ts-space-double); }",
+            ".ts-section-masthead p, .ts-section-colophon p { margin-block-start: var(--ts-space-half); }",
             ".ts-section-entry, .ts-section-evidence { margin-bottom: var(--ts-space-double); }",
             ".ts-section-colophon { border-top-width: var(--ts-stroke-hairline); border-top-style: solid; border-top-color: var(--ts-color-rule); padding-top: var(--ts-space-line); margin-top: var(--ts-space-double); }",
             ".ts-color-ink-muted { color: var(--ts-color-ink-muted); }",
@@ -580,6 +617,19 @@ def build_derived_css(design: dict[str, dict[str, Any]]) -> str:
     for member in design["section_grammar"]["members"]:
         lines.append(f".ts-{_class_suffix(member['id'])} {{ display: block; }}")
     return "\n".join(lines) + "\n"
+
+
+def _ua_spacing_reset_lines() -> list[str]:
+    selectors = [f"{element}," for element in STRUCTURAL_RESET_ELEMENTS[:-1]]
+    selectors.append(f"{STRUCTURAL_RESET_ELEMENTS[-1]} {{")
+    return [
+        *selectors,
+        "  margin: 0;",
+        "  padding: 0;",
+        "  gap: 0;",
+        "}",
+        "table { border-collapse: collapse; border-spacing: 0; }",
+    ]
 
 
 def _class_suffix(member_id: str) -> str:
