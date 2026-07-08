@@ -18,6 +18,8 @@ from projection.core import (
     DESIGN_COMMIT,
     DESIGN_VERSION,
     PROJECTION_VERSION,
+    _machine_paths,
+    load_corpus as load_projection_corpus,
     project,
 )
 from tests.test_schemas import SUBSTRATE_CONTENT_TYPES, TELEMETRY_CONTENT_TYPES
@@ -90,6 +92,18 @@ def copy_configured_feed_location_corpus(root: Path) -> tuple[Path, str, str]:
     (corpus / "telemetry.json").rename(corpus / telemetry_location)
     masthead["ledger_location"] = ledger_location
     ledger["telemetry_location"] = telemetry_location
+    write_json(corpus / "masthead.json", masthead)
+    write_json(corpus / ledger_location, ledger)
+    return corpus, ledger_location, telemetry_location
+
+
+def copy_noncanonical_feed_location_corpus(root: Path) -> tuple[Path, str, str]:
+    corpus, ledger_location, telemetry_location = copy_configured_feed_location_corpus(root)
+    masthead = read_json(corpus / "masthead.json")
+    ledger = read_json(corpus / ledger_location)
+    masthead["editions_home"] = "editions/"
+    masthead["ledger_location"] = f"./{ledger_location}"
+    ledger["telemetry_location"] = f"./{telemetry_location}"
     write_json(corpus / "masthead.json", masthead)
     write_json(corpus / ledger_location, ledger)
     return corpus, ledger_location, telemetry_location
@@ -308,13 +322,30 @@ def check_rendered_completeness(output: Path, corpus_root: Path = CORPUS_ROOT) -
 
 
 def check_cited_feeds_exist(output: Path) -> list[str]:
+    published_feeds = published_feed_paths(output)
     failures = []
-    pattern = re.compile(r"<span>(?:Record|Citation)</span><span>([^<]+)</span>")
+    for path, cited in cited_feed_strings(output):
+        if cited not in published_feeds:
+            failures.append(f"{path} cites missing feed: {cited}")
+    return failures
+
+
+def published_feed_paths(output: Path) -> set[str]:
+    return {
+        path.relative_to(output).as_posix()
+        for path in sorted(output.rglob("*.json"))
+        if path.is_file()
+    }
+
+
+def cited_feed_strings(output: Path) -> list[tuple[str, str]]:
+    citations = []
+    pattern = re.compile(r"<span>([^<]+\.json)</span>")
     for path in sorted(output.rglob("*.html")):
         for cited in pattern.findall(path.read_text(encoding="utf-8")):
-            if cited.endswith(".json") and not (output / cited).is_file():
-                failures.append(f"{path.relative_to(output).as_posix()} cites missing feed: {cited}")
-    return failures
+            if "://" not in cited:
+                citations.append((path.relative_to(output).as_posix(), cited))
+    return citations
 
 
 def require_file(failures: list[str], path: Path, label: str) -> None:
@@ -564,6 +595,30 @@ class ProjectionFeedTests(unittest.TestCase):
             self.assertEqual([], check_feed_layer(output, corpus))
             self.assertEqual([], check_rendered_completeness(output, corpus))
 
+    def test_feed_citations_match_published_paths_for_noncanonical_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus, ledger_location, telemetry_location = copy_noncanonical_feed_location_corpus(
+                root / "noncanonical-feeds"
+            )
+            output = root / "published"
+
+            project(corpus, DESIGN_ROOT, output)
+
+            published_feeds = published_feed_paths(output)
+            cited_feeds = {cited for _, cited in cited_feed_strings(output)}
+            machine_paths = set(_machine_paths(load_projection_corpus(corpus)))
+            self.assertEqual(published_feeds, machine_paths)
+            self.assertEqual(published_feeds, cited_feeds)
+            self.assertIn(ledger_location, cited_feeds)
+            self.assertIn(telemetry_location, cited_feeds)
+            self.assertNotIn(f"./{ledger_location}", cited_feeds)
+            self.assertNotIn(f"./{telemetry_location}", cited_feeds)
+            self.assertTrue(any(feed.startswith("editions/") for feed in cited_feeds))
+            self.assertFalse(any(feed.startswith("editions//") for feed in cited_feeds))
+            self.assertEqual([], check_cited_feeds_exist(output))
+            self.assertEqual([], check_feed_layer(output, corpus))
+
     def test_feed_path_guard_rejects_absolute_and_parent_escaping_paths(self) -> None:
         cases = [
             ("ledger_location", lambda corpus: (corpus / "masthead.json", "ledger_location", str(corpus / "ledger.json"))),
@@ -664,6 +719,31 @@ class ProjectionFeedTests(unittest.TestCase):
             failures = check_cited_feeds_exist(output)
             self.assertTrue(any("cites missing feed: ledger.json" in failure for failure in failures))
             self.assertTrue(any("cites missing feed: telemetry.json" in failure for failure in failures))
+
+    def test_cited_feed_negative_rejects_raw_joined_edition_feed_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus, ledger_location, _ = copy_noncanonical_feed_location_corpus(root / "raw-join-feeds")
+            ledger = read_json(corpus / ledger_location)
+            edition_key = ledger["issues_published"][0]
+            edition = read_json(corpus / "editions" / f"{edition_key}.json")
+            story_id = next(member["story_id"] for member in edition["members"] if member["content_type"] == "story")
+            output = root / "published"
+            project(corpus, DESIGN_ROOT, output)
+
+            expected_feed = f"editions/{edition_key}.json"
+            raw_joined_feed = f"editions//{edition_key}.json"
+            for page in [
+                output / "editions" / edition["edition_id"] / "index.html",
+                output / "stories" / story_id / "index.html",
+            ]:
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace(expected_feed, raw_joined_feed),
+                    encoding="utf-8",
+                )
+
+            failures = check_cited_feeds_exist(output)
+            self.assertTrue(any(f"cites missing feed: {raw_joined_feed}" in failure for failure in failures))
 
     def test_telemetry_absent_corpus_omits_dashboard_and_has_no_missing_cited_feed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -144,17 +144,19 @@ def load_design(design_root: Path) -> dict[str, dict[str, Any]]:
 def load_corpus(corpus_root: Path) -> dict[str, Any]:
     corpus_root = Path(corpus_root).resolve()
     masthead = _read_json(_contained_path(corpus_root, "masthead.json", "masthead location"))
-    ledger = _read_json(_contained_path(corpus_root, masthead["ledger_location"], "ledger_location"))
+    feed_paths = _published_feed_paths(masthead)
+    ledger = _read_json(_contained_path(corpus_root, feed_paths["ledger"], "ledger_location"))
+    feed_paths = _published_feed_paths(masthead, ledger)
     telemetry = None
-    if ledger.get("telemetry_location"):
-        telemetry = _read_json(_contained_path(corpus_root, ledger["telemetry_location"], "telemetry_location"))
+    if "telemetry" in feed_paths:
+        telemetry = _read_json(_contained_path(corpus_root, feed_paths["telemetry"], "telemetry_location"))
     _contained_path(corpus_root, masthead["editions_home"], "editions_home")
     editions = []
     for edition_key in ledger["issues_published"]:
         edition = _read_json(
             _contained_path(
                 corpus_root,
-                Path(masthead["editions_home"]) / f"{edition_key}.json",
+                feed_paths[f"edition:{edition_key}"],
                 f"edition key {edition_key}",
             )
         )
@@ -233,17 +235,24 @@ def _is_relative_to(path: Path, possible_parent: Path) -> bool:
     return path != possible_parent
 
 
+def _published_feed_paths(masthead: dict[str, Any], ledger: dict[str, Any] | None = None) -> dict[str, Path]:
+    paths = {
+        "masthead": Path("masthead.json"),
+        "ledger": Path(masthead["ledger_location"]),
+    }
+    if ledger is None:
+        return paths
+    if ledger.get("telemetry_location"):
+        paths["telemetry"] = Path(ledger["telemetry_location"])
+    for edition_key in ledger["issues_published"]:
+        paths[f"edition:{edition_key}"] = Path(masthead["editions_home"]) / f"{edition_key}.json"
+    return paths
+
+
 def _machine_feed_paths(corpus: dict[str, Any]) -> list[Path]:
     masthead = corpus["masthead"]
     ledger = corpus["ledger"]
-    paths = [Path("masthead.json"), Path(masthead["ledger_location"])]
-    if ledger.get("telemetry_location"):
-        paths.append(Path(ledger["telemetry_location"]))
-    paths.extend(
-        Path(masthead["editions_home"]) / f"{edition_id}.json"
-        for edition_id in ledger["issues_published"]
-    )
-    return paths
+    return list(_published_feed_paths(masthead, ledger).values())
 
 
 def _copy_machine_layer(corpus: dict[str, Any], output_root: Path) -> None:
@@ -255,16 +264,17 @@ def _copy_machine_layer(corpus: dict[str, Any], output_root: Path) -> None:
 
 
 def _pages(corpus: dict[str, Any]) -> list[tuple[str, str, str, str]]:
+    feed_paths = _published_feed_paths(corpus["masthead"], corpus["ledger"])
     pages = [
-        ("index.html", corpus["masthead"]["name"], "masthead.json", _front_page(corpus)),
-        ("archive/index.html", "Archive", corpus["masthead"]["ledger_location"], _archive_page(corpus)),
+        ("index.html", corpus["masthead"]["name"], feed_paths["masthead"].as_posix(), _front_page(corpus)),
+        ("archive/index.html", "Archive", feed_paths["ledger"].as_posix(), _archive_page(corpus)),
     ]
     if corpus["telemetry"]:
         pages.append(
             (
                 "statistics/index.html",
                 "Statistics",
-                corpus["ledger"]["telemetry_location"],
+                feed_paths["telemetry"].as_posix(),
                 _statistics_page(corpus),
             )
         )
@@ -281,7 +291,7 @@ def _pages(corpus: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     for edition_record in corpus["editions"]:
         edition = edition_record["edition"]
         edition_id = _route_component(edition["edition_id"], "edition_id")
-        feed = f"{corpus['masthead']['editions_home']}/{edition_record['key']}.json"
+        feed = feed_paths[f"edition:{edition_record['key']}"].as_posix()
         pages.append(
             (
                 f"editions/{edition_id}/index.html",
@@ -529,11 +539,7 @@ def _entry(
 def _machine_paths(corpus: dict[str, Any]) -> list[str]:
     masthead = corpus["masthead"]
     ledger = corpus["ledger"]
-    paths = ["masthead.json", masthead["ledger_location"]]
-    if ledger.get("telemetry_location"):
-        paths.append(ledger["telemetry_location"])
-    paths.extend(f"{masthead['editions_home']}/{edition_id}.json" for edition_id in ledger["issues_published"])
-    return paths
+    return [path.as_posix() for path in _published_feed_paths(masthead, ledger).values()]
 
 
 def build_derived_css(design: dict[str, dict[str, Any]]) -> str:
