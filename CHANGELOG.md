@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `assets/derived.css` grows a UA-spacing reset over rendered structure and
+  token-derived block separation (`space.line` between blocks of running
+  matter, `space.half` for grouped caption lines, the surface inset on the
+  `section.surface` ground), so rendered spacing closes over `space.*`
+  members; the render-closure arm of the shared closure gate holds it.
 - README hero rewritten for the ecosystem README pass: gazette positioned as
   the existence proof that methodologies generalize beyond code, with the
   grounding floor, qualified claims, and archive-gaps-as-news discipline
@@ -18,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `contracts/design.md` — the design contract in the three-layer shape:
+  the declared `design/v1` substrate bound to the shared closure gate, the
+  Layer-2 floors (contrast 4.5:1 and structural semantics, with palette
+  closure, validity, and determinism bound to their owning gates), and the
+  design reckoning — the mandated wholeness judgment with its named gate,
+  named grounding principles, and recorded-reckoning locus. New
+  `tests/test_design.py` carries the document parse gate and the floor
+  assays with seeded negatives under the same single test command.
 - `contracts/projection.md`, `projection/` with vendored `design/v1`
   members, the offline projection renderer, and the contract harness for
   determinism, inventory joins, rendered completeness, feed validation,

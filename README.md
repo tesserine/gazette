@@ -16,6 +16,8 @@ gates publication on per-claim source verification, unchanged.
 The machine-readable paper is the product. Agents consume the canonical
 reading path from the [News Substrate contract](contracts/news-substrate.md#canonical-machine-reading-path).
 The projection contract is in [contracts/projection.md](contracts/projection.md).
+The design contract — the declared substrate, the floors, and the design
+reckoning — is in [contracts/design.md](contracts/design.md).
 
 Where groundwork carries software from problem to merged change, Gazette
 carries a historical record to a published newspaper issue, and maintains

@@ -18,6 +18,7 @@ from projection.core import (
     DESIGN_COMMIT,
     DESIGN_VERSION,
     PROJECTION_VERSION,
+    STRUCTURAL_RESET_ELEMENTS,
     _machine_paths,
     load_corpus as load_projection_corpus,
     project,
@@ -49,6 +50,14 @@ EXPECTED_SURFACES = {
     "Archive",
     "Machine feeds",
 }
+IGNORED_NON_RENDERED_TAGS = {"head", "link", "meta", "script", "style", "title"}
+INLINE_TEXT_TAGS = {"a", "br", "code", "em", "span", "strong"}
+RESET_SPACE_PROPERTIES = ("margin", "padding", "gap")
+SPACE_CLOSED_PROPERTIES = re.compile(
+    r"^(?:margin|padding)(?:-.+)?$|^(?:gap|row-gap|column-gap|border-spacing)$"
+)
+CSS_RULE_PATTERN = re.compile(r"([^{}]+)\{([^{}]+)\}", re.MULTILINE)
+CSS_COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 
 def read_json(path: Path) -> dict:
@@ -368,8 +377,10 @@ class TextCollector(HTMLParser):
         self.text: list[str] = []
         self.classes: list[str] = []
         self.inline_styles: list[str] = []
+        self.tags: set[str] = set()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.add(tag)
         if tag in {"style", "script"}:
             self.in_style_or_script = True
         attr_map = dict(attrs)
@@ -452,6 +463,36 @@ def class_to_member(class_name: str) -> str | None:
     return None
 
 
+def parse_css_rules(css: str) -> list[tuple[set[str], dict[str, str]]]:
+    rules: list[tuple[set[str], dict[str, str]]] = []
+    for match in CSS_RULE_PATTERN.finditer(CSS_COMMENT_PATTERN.sub("", css)):
+        selector_text, declaration_text = match.groups()
+        selectors = {selector.strip() for selector in selector_text.split(",")}
+        declarations: dict[str, str] = {}
+        for declaration in declaration_text.split(";"):
+            if ":" not in declaration:
+                continue
+            property_name, value = declaration.split(":", 1)
+            declarations[property_name.strip()] = value.strip()
+        rules.append((selectors, declarations))
+    return rules
+
+
+def element_declarations(rules: list[tuple[set[str], dict[str, str]]], element: str) -> dict[str, str]:
+    declarations: dict[str, str] = {}
+    for selectors, rule_declarations in rules:
+        if element in selectors:
+            declarations.update(rule_declarations)
+    return declarations
+
+
+def space_value_is_closed(value: str) -> bool:
+    parts = value.split()
+    return bool(parts) and all(
+        part == "0" or re.fullmatch(r"var\(--ts-space-[a-z0-9-]+\)", part) for part in parts
+    )
+
+
 def check_design_closure(output: Path) -> list[str]:
     failures = []
     members = design_members()
@@ -461,9 +502,11 @@ def check_design_closure(output: Path) -> list[str]:
         if canonical.get("version") != DESIGN_VERSION or DESIGN_COMMIT not in canonical.get("url", ""):
             failures.append(f"{member_file} lacks immutable citation")
 
+    rendered_structure: set[str] = set()
     for path in sorted(output.rglob("*.html")):
         parser = TextCollector()
         parser.feed(path.read_text(encoding="utf-8"))
+        rendered_structure |= parser.tags - IGNORED_NON_RENDERED_TAGS - INLINE_TEXT_TAGS
         if parser.inline_styles:
             failures.append(f"{path.relative_to(output).as_posix()} has inline style")
         for class_name in parser.classes:
@@ -482,6 +525,24 @@ def check_design_closure(output: Path) -> list[str]:
             continue
         if re.search(r"#[0-9A-Fa-f]{3,6}\b|\b\d+(?:\.\d+)?(?:px|rem|ch)\b|(?:serif|monospace)", value) and "var(--ts-" not in value:
             failures.append(f"raw design literal in {prop}: {value}")
+
+    rules = parse_css_rules(css)
+    for tag in sorted(rendered_structure - set(STRUCTURAL_RESET_ELEMENTS)):
+        failures.append(f"rendered structural element <{tag}> is not covered by the UA-spacing reset")
+    for element in STRUCTURAL_RESET_ELEMENTS:
+        declarations = element_declarations(rules, element)
+        for property_name in RESET_SPACE_PROPERTIES:
+            if declarations.get(property_name) != "0":
+                failures.append(f"<{element}> does not reset {property_name} to explicit zero")
+    table_declarations = element_declarations(rules, "table")
+    if table_declarations.get("border-spacing") != "0":
+        failures.append("<table> does not reset border-spacing to explicit zero")
+    if table_declarations.get("border-collapse") != "collapse":
+        failures.append("<table> does not collapse UA table spacing")
+    for _, declarations in rules:
+        for property_name, value in declarations.items():
+            if SPACE_CLOSED_PROPERTIES.match(property_name) and not space_value_is_closed(value):
+                failures.append(f"{property_name} uses {value!r}, not explicit zero or a space.* member")
     return failures
 
 
@@ -890,6 +951,17 @@ class ProjectionDesignClosureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = project_fixture(Path(tmp))
             self.assertEqual([], check_design_closure(output))
+
+    def test_design_closure_negative_rejects_stripped_ua_spacing_reset(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            css = output / "assets" / "derived.css"
+            text = css.read_text(encoding="utf-8")
+            stripped = text.replace("  margin: 0;\n  padding: 0;\n  gap: 0;\n", "")
+            self.assertNotEqual(text, stripped)
+            css.write_text(stripped, encoding="utf-8")
+            failures = check_design_closure(output)
+            self.assertTrue(any("does not reset margin to explicit zero" in failure for failure in failures))
 
     def test_design_closure_negative_rejects_hex_px_and_off_grammar_section(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
