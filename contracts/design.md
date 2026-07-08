@@ -102,9 +102,8 @@ named locus is the evidence it stood. The judgment's object is every
 projected page of the standing run's corpus, read as a reader receives it —
 for a work-unit, the fixture corpus the harness projects
 ([examples/weforge-gazette](../examples/weforge-gazette)); for a production
-run, the corpus being published. The judgment is over projected surfaces;
-the palette in the abstract carries no page a reader receives, so the pages
-themselves are the object.
+run, the corpus being published. The judgment is over projected surfaces,
+never the palette in the abstract.
 
 **The grounding principles.** The reckoning reasons from:
 
