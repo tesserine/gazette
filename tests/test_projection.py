@@ -1,299 +1,528 @@
-"""Projection contract gates."""
+"""Projection contract gates for gazette#13."""
 
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
-from projection import PROJECTION_VERSION, project
+from jsonschema import ValidationError
+
+from projection.core import (
+    CHROME,
+    DECLARED_PROJECTION_VALUES,
+    DESIGN_COMMIT,
+    DESIGN_VERSION,
+    PROJECTION_VERSION,
+    project,
+)
 from tests.test_schemas import SUBSTRATE_CONTENT_TYPES, TELEMETRY_CONTENT_TYPES
-from tests.test_substrate import load_json, offline_sibling_registry, validator_for
+from tests.test_substrate import offline_sibling_registry, validator_for
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_ROOT = ROOT / "examples" / "weforge-gazette"
 DESIGN_ROOT = ROOT / "projection" / "design" / "v1"
 CONTRACT_PATH = ROOT / "contracts" / "projection.md"
-DESIGN_V1_FILES = {
-    "tokens": DESIGN_ROOT / "tokens.json",
-    "type_scale": DESIGN_ROOT / "type-scale.json",
-    "section_grammar": DESIGN_ROOT / "section-grammar.json",
+REQUIRED_SECTIONS = [
+    "## Surface Inventory",
+    "## Determinism",
+    "## Origination",
+    "## Machine Feeds",
+    "## Design Consumption",
+    "## Publication Routing",
+    "## Conformance Criteria",
+    "## Doctrine Trace",
+]
+CRITERION_IDS = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "D1", "D2", "Q1", "Q2", "Q3", "Q4"]
+EXPECTED_SURFACES = {
+    "Front page",
+    "Section page",
+    "Edition page",
+    "Story page",
+    "Statistics dashboard",
+    "Archive",
+    "Machine feeds",
 }
 
 
-def read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
-
-
 def read_json(path: Path) -> dict:
-    return json.loads(read_text(path))
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def all_design_members() -> dict[str, dict]:
-    members: dict[str, dict] = {}
-    for path in DESIGN_V1_FILES.values():
-        for member in read_json(path)["members"]:
-            members[member["id"]] = member
-    return members
+def project_fixture(root: Path) -> Path:
+    output = root / "published"
+    project(CORPUS_ROOT, DESIGN_ROOT, output)
+    return output
 
 
-def allowed_design_values() -> set[str]:
-    values: set[str] = set()
-    for member in read_json(DESIGN_V1_FILES["tokens"])["members"]:
-        values.add(member["value"])
-    for step in read_json(DESIGN_V1_FILES["type_scale"])["members"]:
-        values.add(step["size"])
-        values.add(str(step["line_height"]))
-    return values
-
-
-def project_fixture(output_root: Path) -> None:
-    project(CORPUS_ROOT, DESIGN_ROOT, output_root)
-
-
-def collect_html_paths(output_root: Path) -> list[Path]:
-    return sorted(path for path in output_root.rglob("*.html") if path.is_file())
-
-
-def collect_page_classes(html: str) -> set[str]:
-    classes: set[str] = set()
-    for match in re.finditer(r'class="([^"]+)"', html):
-        classes.update(token for token in match.group(1).split() if token.startswith("ts-"))
-    return classes
-
-
-def collect_css_vars(css: str) -> set[str]:
+def relative_files(root: Path) -> dict[str, Path]:
     return {
-        match.group(1)
-        for match in re.finditer(r"(--ts-[a-z0-9-]+)\s*:", css)
+        path.relative_to(root).as_posix(): path
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
     }
 
 
-def contract_headings(text: str) -> set[str]:
-    return {
-        re.sub(r"[^a-z0-9 -]", "", heading.strip().lower()).replace(" ", "-")
-        for heading in re.findall(r"^#{1,6}\s+(.+?)\s*$", text, re.MULTILINE)
+def check_tree_identical(first: Path, second: Path) -> list[str]:
+    failures = []
+    first_files = relative_files(first)
+    second_files = relative_files(second)
+    if set(first_files) != set(second_files):
+        failures.append(f"path set differs: {sorted(set(first_files) ^ set(second_files))}")
+    for relative_path in sorted(set(first_files) & set(second_files)):
+        if first_files[relative_path].read_bytes() != second_files[relative_path].read_bytes():
+            failures.append(f"bytes differ: {relative_path}")
+    return failures
+
+
+def check_contract_document(path: Path) -> list[str]:
+    if not path.is_file():
+        return [f"{path} is missing"]
+    text = path.read_text(encoding="utf-8")
+    failures = []
+    for section in REQUIRED_SECTIONS:
+        if section not in text:
+            failures.append(f"missing section: {section}")
+    for criterion_id in CRITERION_IDS:
+        if not re.search(rf"\|\s*{criterion_id}\s*\|", text):
+            failures.append(f"missing criterion row: {criterion_id}")
+    if "[Surface Inventory](#surface-inventory)" not in text:
+        failures.append("publication routing does not cite surface inventory")
+    failures.extend(check_markdown_links(path, text))
+    return failures
+
+
+def check_markdown_links(path: Path, text: str) -> list[str]:
+    failures = []
+    headings = {
+        anchor_for(match.group(1))
+        for match in re.finditer(r"^#{1,6}\s+(.+?)\s*$", text, re.MULTILINE)
     }
-
-
-def contract_inventory_rows(text: str) -> list[tuple[str, str]]:
-    rows = []
-    in_table = False
-    for line in text.splitlines():
-        if line.startswith("| Surface |"):
-            in_table = True
+    for label, target in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", text):
+        if target.startswith("http"):
             continue
-        if in_table and line.startswith("|") and "`" in line:
-            cells = [cell.strip() for cell in line.strip("|").split("|")]
-            rows.append((cells[0], cells[2]))
-        elif in_table and not line.startswith("|"):
-            in_table = False
+        if target.startswith("#"):
+            if target[1:] not in headings:
+                failures.append(f"{label} links to missing {target}")
+            continue
+        path_text, _, fragment = target.partition("#")
+        target_path = (path.parent / path_text).resolve()
+        if not target_path.exists():
+            failures.append(f"{label} links to missing {target}")
+            continue
+        if fragment:
+            linked_text = target_path.read_text(encoding="utf-8")
+            linked_headings = {
+                anchor_for(match.group(1))
+                for match in re.finditer(r"^#{1,6}\s+(.+?)\s*$", linked_text, re.MULTILINE)
+            }
+            if fragment not in linked_headings:
+                failures.append(f"{label} links to missing {target}")
+    return failures
+
+
+def anchor_for(heading: str) -> str:
+    anchor = heading.strip().lower()
+    anchor = re.sub(r"`([^`]+)`", r"\1", anchor)
+    anchor = re.sub(r"[^a-z0-9 -]", "", anchor)
+    anchor = re.sub(r"\s+", "-", anchor)
+    return anchor
+
+
+def surface_inventory(text: str) -> list[dict[str, str]]:
+    lines = text.splitlines()
+    start = lines.index("| Surface | Route | Renders | Feed |")
+    rows = []
+    for line in lines[start + 2 :]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip().strip("`") for cell in line.strip("|").split("|")]
+        rows.append(dict(zip(["surface", "route", "renders", "feed"], cells)))
     return rows
 
 
-def parse_renders(cell: str) -> set[str]:
-    return {match for match in re.findall(r"`([^`]+)`", cell)}
+def check_inventory(text: str) -> list[str]:
+    rows = surface_inventory(text)
+    failures = []
+    surfaces = {row["surface"] for row in rows}
+    if surfaces != EXPECTED_SURFACES:
+        failures.append(f"surface set differs: {sorted(EXPECTED_SURFACES ^ surfaces)}")
+    expected_types = set(SUBSTRATE_CONTENT_TYPES) | set(TELEMETRY_CONTENT_TYPES)
+    declared = set()
+    undefined = set()
+    for row in rows:
+        row_types = {value.strip().strip("`") for value in row["renders"].split(",")}
+        declared |= row_types
+        undefined |= row_types - expected_types
+    if expected_types != declared:
+        failures.append(f"type coverage differs: {sorted(expected_types ^ declared)}")
+    if undefined:
+        failures.append(f"undefined render types: {sorted(undefined)}")
+    return failures
 
 
-def contract_check(text: str) -> list[str]:
-    issues = []
-    required_headings = {
-        "surface-inventory",
-        "determinism",
-        "origination",
-        "machine-feeds",
-        "design-consumption",
-        "publication-routing",
-        "conformance-criteria",
-        "doctrine-trace",
+def load_corpus(root: Path) -> dict:
+    masthead = read_json(root / "masthead.json")
+    ledger = read_json(root / masthead["ledger_location"])
+    paths = [Path("masthead.json"), Path(masthead["ledger_location"])]
+    telemetry = None
+    if ledger.get("telemetry_location"):
+        paths.append(Path(ledger["telemetry_location"]))
+        telemetry = read_json(root / ledger["telemetry_location"])
+    editions = []
+    for edition_id in ledger["issues_published"]:
+        path = Path(masthead["editions_home"]) / f"{edition_id}.json"
+        paths.append(path)
+        editions.append(read_json(root / path))
+    return {
+        "masthead": masthead,
+        "ledger": ledger,
+        "telemetry": telemetry,
+        "editions": editions,
+        "paths": paths,
     }
-    headings = contract_headings(text)
-    missing = required_headings - headings
-    if missing:
-        issues.append(f"missing headings: {sorted(missing)}")
 
-    rows = contract_inventory_rows(text)
-    if not rows:
-        issues.append("surface inventory table missing")
+
+def corpus_identity_sets(corpus: dict) -> dict[str, set[str]]:
+    identities = {
+        "edition": {edition["edition_id"] for edition in corpus["editions"]},
+        "story": set(),
+        "panel": set(),
+        "metric": set(),
+        "series": set(),
+    }
+    for edition in corpus["editions"]:
+        for member in edition["members"]:
+            if member["content_type"] == "story":
+                identities["story"].add(member["story_id"])
+            if member["content_type"] == "panel":
+                identities["panel"].add(member["panel_id"])
+    if corpus["telemetry"]:
+        identities["metric"] = {metric["metric_id"] for metric in corpus["telemetry"]["metrics"]}
+        identities["series"] = {series["series_id"] for series in corpus["telemetry"]["series"]}
+    return identities
+
+
+def check_feed_layer(output: Path) -> list[str]:
+    failures = []
+    try:
+        published = load_corpus(output)
+    except FileNotFoundError as exc:
+        return [f"canonical path missing file: {exc.filename}"]
+    registry = offline_sibling_registry()
+    try:
+        validator_for("masthead", registry=registry).validate(published["masthead"])
+        validator_for("ledger", registry=registry).validate(published["ledger"])
+        if published["telemetry"]:
+            validator_for("telemetry", registry=registry).validate(published["telemetry"])
+        for edition in published["editions"]:
+            validator_for("edition", registry=registry).validate(edition)
+    except ValidationError as exc:
+        failures.append(f"feed validation failed: {exc.message}")
+
+    original = load_corpus(CORPUS_ROOT)
+    for relative_path in original["paths"]:
+        if (CORPUS_ROOT / relative_path).read_bytes() != (output / relative_path).read_bytes():
+            failures.append(f"feed is not byte-identical: {relative_path.as_posix()}")
+    if corpus_identity_sets(original) != corpus_identity_sets(published):
+        failures.append("feed coverage differs from corpus")
+    if set(original["paths"]) != set(published["paths"]):
+        failures.append("canonical path traversal differs")
+    return failures
+
+
+def check_rendered_completeness(output: Path) -> list[str]:
+    failures = []
+    corpus = load_corpus(CORPUS_ROOT)
+    for section in corpus["masthead"]["sections"]:
+        require_file(failures, output / "sections" / section["section_id"] / "index.html", section["section_id"])
+    for edition in corpus["editions"]:
+        require_contains(failures, output / "editions" / edition["edition_id"] / "index.html", f'data-artifact-id="{edition["edition_id"]}"')
+        for member in edition["members"]:
+            if member["content_type"] == "story":
+                require_contains(failures, output / "stories" / member["story_id"] / "index.html", f'data-artifact-id="{member["story_id"]}"')
+            if member["content_type"] == "panel":
+                require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{member["panel_id"]}"')
+    for series in corpus["telemetry"]["series"]:
+        require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{series["series_id"]}"')
+    for metric in corpus["telemetry"]["metrics"]:
+        require_contains(failures, output / "statistics" / "index.html", f'data-artifact-id="{metric["metric_id"]}"')
+    for thread in corpus["ledger"]["open_threads"]:
+        require_contains(failures, output / "archive" / "index.html", thread["thread_id"])
+    return failures
+
+
+def require_file(failures: list[str], path: Path, label: str) -> None:
+    if not path.is_file():
+        failures.append(f"missing rendered artifact: {label}")
+
+
+def require_contains(failures: list[str], path: Path, needle: str) -> None:
+    if not path.is_file():
+        failures.append(f"missing rendered file: {path}")
+        return
+    if needle not in path.read_text(encoding="utf-8"):
+        failures.append(f"{path.relative_to(path.parents[2]).as_posix()} lacks {needle}")
+
+
+class TextCollector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_style_or_script = False
+        self.text: list[str] = []
+        self.classes: list[str] = []
+        self.inline_styles: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"style", "script"}:
+            self.in_style_or_script = True
+        attr_map = dict(attrs)
+        if attr_map.get("class"):
+            self.classes.extend(attr_map["class"].split())
+        if attr_map.get("style"):
+            self.inline_styles.append(attr_map["style"])
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"style", "script"}:
+            self.in_style_or_script = False
+
+    def handle_data(self, data: str) -> None:
+        if self.in_style_or_script:
+            return
+        value = data.strip()
+        if value:
+            self.text.append(value)
+
+
+def corpus_scalars(root: Path) -> set[str]:
+    values: set[str] = set()
+    for path in sorted(root.rglob("*.json")):
+        walk_scalars(read_json(path), values)
+    return values
+
+
+def walk_scalars(value, values: set[str]) -> None:
+    if isinstance(value, dict):
+        for child in value.values():
+            walk_scalars(child, values)
+    elif isinstance(value, list):
+        for child in value:
+            walk_scalars(child, values)
+    elif isinstance(value, bool):
+        values.add("true" if value else "false")
+    elif value is None:
+        values.add("null")
     else:
-        declared = set()
-        for _, renders in rows:
-            declared |= parse_renders(renders)
-        expected = set(SUBSTRATE_CONTENT_TYPES) | set(TELEMETRY_CONTENT_TYPES)
-        if not expected <= declared:
-            issues.append(f"inventory does not cover {sorted(expected - declared)}")
-        if not declared <= expected:
-            issues.append(f"inventory names unknown types {sorted(declared - expected)}")
-
-    criteria = set(re.findall(r"\|\s*([BDQ][1-4]|B[1-7])\s*\|", text))
-    if criteria != {"B1", "B2", "B3", "B4", "B5", "B6", "B7", "D1", "D2", "Q1", "Q2", "Q3", "Q4"}:
-        issues.append(f"criteria mismatch: {sorted(criteria)}")
-    return issues
+        values.add(str(value))
 
 
-class ContractDocumentTests(unittest.TestCase):
-    def test_contract_document_structure_and_links(self) -> None:
-        text = read_text(CONTRACT_PATH)
-        self.assertEqual([], contract_check(text))
-        self.assert_contract_links_resolve(CONTRACT_PATH)
-
-    def test_contract_document_negative_cases(self) -> None:
-        text = read_text(CONTRACT_PATH)
-        mutated = text.replace("## Surface Inventory", "## Surface Ledger", 1)
-        self.assertNotEqual([], contract_check(mutated))
-
-    def assert_contract_links_resolve(self, contract_path: Path) -> None:
-        text = read_text(contract_path)
-        headings = contract_headings(text)
-        for label, target in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", text):
-            if target.startswith("http"):
-                continue
-            if target.startswith("#"):
-                self.assertIn(target[1:], headings, f"{label} links to missing {target}")
-                continue
-            path_text, _, fragment = target.partition("#")
-            target_path = (contract_path.parent / path_text).resolve()
-            self.assertTrue(target_path.exists(), f"{label} links to missing {target}")
-            if fragment:
-                linked_headings = contract_headings(read_text(target_path))
-                self.assertIn(fragment, linked_headings, f"{label} links to missing {target}")
+def projection_values(output: Path) -> set[str]:
+    values = set(DECLARED_PROJECTION_VALUES)
+    values.update({PROJECTION_VERSION, DESIGN_VERSION, DESIGN_COMMIT})
+    values.update(relative_files(output))
+    return values
 
 
-class ProjectionHarnessTests(unittest.TestCase):
-    def test_determinism_and_negative_seed(self) -> None:
-        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
-            first_root = Path(first) / "out"
-            second_root = Path(second) / "out"
-            project_fixture(first_root)
-            project_fixture(second_root)
+def check_origination(output: Path) -> list[str]:
+    allowed = corpus_scalars(CORPUS_ROOT) | set(CHROME) | projection_values(output)
+    failures = []
+    for path in sorted(output.rglob("*.html")):
+        parser = TextCollector()
+        parser.feed(path.read_text(encoding="utf-8"))
+        for value in parser.text:
+            if value not in allowed:
+                failures.append(f"{path.relative_to(output).as_posix()} has untraced text: {value}")
+    return failures
 
-            self.assertEqual(
-                sorted(path.relative_to(first_root) for path in first_root.rglob("*") if path.is_file()),
-                sorted(path.relative_to(second_root) for path in second_root.rglob("*") if path.is_file()),
-            )
-            for left in sorted(p for p in first_root.rglob("*") if p.is_file()):
-                right = second_root / left.relative_to(first_root)
-                self.assertEqual(left.read_bytes(), right.read_bytes())
 
-            broken = first_root / "stories" / "weforge-001-c1" / "index.html"
-            broken.write_text(broken.read_text(encoding="utf-8") + "\n<!-- changed -->\n", encoding="utf-8")
-            self.assertNotEqual(
-                broken.read_bytes(),
-                (second_root / "stories" / "weforge-001-c1" / "index.html").read_bytes(),
-            )
+def design_members() -> dict[str, str]:
+    members = {}
+    for member in read_json(DESIGN_ROOT / "tokens.json")["members"]:
+        members[member["id"]] = member["value"]
+    for member in read_json(DESIGN_ROOT / "type-scale.json")["members"]:
+        members[member["id"]] = member["size"]
+        members[f"{member['id']}.line-height"] = str(member["line_height"])
+    for member in read_json(DESIGN_ROOT / "section-grammar.json")["members"]:
+        members[member["id"]] = member["id"]
+    return members
 
-    def test_inventory_join_and_negative_seed(self) -> None:
-        text = read_text(CONTRACT_PATH)
-        rows = contract_inventory_rows(text)
-        declared = set()
-        for _, renders in rows:
-            declared |= parse_renders(renders)
-        expected = set(SUBSTRATE_CONTENT_TYPES) | set(TELEMETRY_CONTENT_TYPES)
-        self.assertEqual(expected, declared)
 
-        mutated = text.replace("`story`", "`story`\n| `/bogus` | bogus | `bogus` | no |", 1)
-        self.assertNotEqual(expected, parse_renders(contract_inventory_rows(mutated)[0][1]))
+def class_to_member(class_name: str) -> str | None:
+    if not class_name.startswith("ts-"):
+        return None
+    parts = class_name[3:].split("-")
+    if parts[0] in {"color", "space", "stroke", "measure", "weight", "font", "type", "section"}:
+        return parts[0] + "." + "-".join(parts[1:])
+    return None
 
-    def test_rendered_completeness_and_negative_seed(self) -> None:
+
+def check_design_closure(output: Path) -> list[str]:
+    failures = []
+    members = design_members()
+    for member_file in ["tokens.json", "type-scale.json", "section-grammar.json"]:
+        data = read_json(DESIGN_ROOT / member_file)
+        canonical = data.get("x-tesserine-canonical", {})
+        if canonical.get("version") != DESIGN_VERSION or DESIGN_COMMIT not in canonical.get("url", ""):
+            failures.append(f"{member_file} lacks immutable citation")
+
+    for path in sorted(output.rglob("*.html")):
+        parser = TextCollector()
+        parser.feed(path.read_text(encoding="utf-8"))
+        if parser.inline_styles:
+            failures.append(f"{path.relative_to(output).as_posix()} has inline style")
+        for class_name in parser.classes:
+            member = class_to_member(class_name)
+            if member and member not in members:
+                failures.append(f"{path.relative_to(output).as_posix()} uses off-substrate class {class_name}")
+
+    css = (output / "assets" / "derived.css").read_text(encoding="utf-8")
+    member_values = set(members.values())
+    for declaration in re.finditer(r"([^{};]+):\s*([^;{}]+);", css):
+        prop = declaration.group(1).strip()
+        value = declaration.group(2).strip()
+        if prop.startswith("--ts-"):
+            if value not in member_values:
+                failures.append(f"{prop} resolves to non-member value {value}")
+            continue
+        if re.search(r"#[0-9A-Fa-f]{3,6}\b|\b\d+(?:\.\d+)?(?:px|rem|ch)\b|(?:serif|monospace)", value) and "var(--ts-" not in value:
+            failures.append(f"raw design literal in {prop}: {value}")
+    return failures
+
+
+class ProjectionContractDocumentTests(unittest.TestCase):
+    def test_projection_contract_structure_links_and_rows(self) -> None:
+        self.assertEqual([], check_contract_document(CONTRACT_PATH))
+
+    def test_contract_document_negative_rejects_dangling_link_and_missing_section(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "site"
-            project_fixture(out)
-            self.assertTrue((out / "sections" / "front" / "index.html").is_file())
-            self.assertTrue((out / "editions" / "004" / "index.html").is_file())
-            self.assertTrue((out / "stories" / "weforge-001-c3" / "index.html").is_file())
-            self.assertTrue((out / "statistics" / "index.html").is_file())
-            self.assertTrue((out / "archive" / "index.html").is_file())
+            copy = Path(tmp) / "projection.md"
+            text = CONTRACT_PATH.read_text(encoding="utf-8")
+            text = text.replace("## Determinism\n", "")
+            text += "\n[bad](missing.md)\n"
+            copy.write_text(text, encoding="utf-8")
+            failures = check_contract_document(copy)
+            self.assertTrue(any("missing section" in failure for failure in failures))
+            self.assertTrue(any("links to missing" in failure for failure in failures))
 
-            empty = Path(tmp) / "broken"
-            project_fixture(empty)
-            (empty / "editions" / "004" / "index.html").unlink()
-            self.assertFalse((empty / "editions" / "004" / "index.html").exists())
 
-    def test_feed_validation_and_canonical_path_negative_seed(self) -> None:
+class ProjectionInventoryTests(unittest.TestCase):
+    def test_surface_inventory_is_complete_against_content_type_lists(self) -> None:
+        self.assertEqual([], check_inventory(CONTRACT_PATH.read_text(encoding="utf-8")))
+
+    def test_inventory_negative_rejects_missing_and_undefined_types(self) -> None:
+        text = CONTRACT_PATH.read_text(encoding="utf-8")
+        text = text.replace("telemetry_payload", "invented_type", 1)
+        failures = check_inventory(text)
+        self.assertTrue(any("type coverage differs" in failure for failure in failures))
+        self.assertTrue(any("undefined render types" in failure for failure in failures))
+
+
+class ProjectionDeterminismTests(unittest.TestCase):
+    def test_two_fixture_projections_are_byte_identical(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "site"
-            project_fixture(out)
-            registry = offline_sibling_registry()
-            validator_for("masthead", registry=registry).validate(read_json(out / "masthead.json"))
-            validator_for("edition", registry=registry).validate(read_json(out / "editions" / "001.json"))
-            validator_for("telemetry", registry=registry).validate(read_json(out / "telemetry.json"))
+            root = Path(tmp)
+            first = root / "first"
+            second = root / "second"
+            project(CORPUS_ROOT, DESIGN_ROOT, first)
+            project(CORPUS_ROOT, DESIGN_ROOT, second)
+            self.assertEqual([], check_tree_identical(first, second))
 
-            masthead = read_json(out / "masthead.json")
-            ledger_path = out / masthead["ledger_location"]
-            ledger = read_json(ledger_path)
-            reached = {
-                (out / "masthead.json").resolve(),
-                ledger_path.resolve(),
-                (out / "telemetry.json").resolve(),
-            }
-            for edition_id in ledger["issues_published"]:
-                reached.add((out / "editions" / f"{edition_id}.json").resolve())
-            expected = {p.resolve() for p in out.glob("*.json")}
-            expected |= {p.resolve() for p in (out / "editions").glob("*.json")}
-            self.assertEqual(expected, reached)
-
-            broken = out / "masthead.json"
-            broken.write_text(broken.read_text(encoding="utf-8").replace("weforge-gazette", "broken"), encoding="utf-8")
-            self.assertNotEqual(
-                load_json(CORPUS_ROOT / "masthead.json")["paper_id"],
-                read_json(broken)["paper_id"],
-            )
-
-    def test_origination_and_negative_seed(self) -> None:
+    def test_determinism_negative_names_deep_changed_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "site"
-            project_fixture(out)
-            text = read_text(out / "stories" / "weforge-001-c1" / "index.html")
-            self.assertIn("WeForge opens its doors", text)
-            self.assertIn("WeForge began as a single commit.", text)
-            self.assertNotIn("fallback", text.lower())
+            root = Path(tmp)
+            first = project_fixture(root / "a")
+            second = root / "b" / "published"
+            shutil.copytree(first, second)
+            target = second / "stories" / "weforge-001-c1" / "index.html"
+            target.write_text(target.read_text(encoding="utf-8") + "varying", encoding="utf-8")
+            self.assertIn("bytes differ: stories/weforge-001-c1/index.html", check_tree_identical(first, second))
 
-            broken = out / "stories" / "weforge-001-c1" / "index.html"
-            broken.write_text(
-                broken.read_text(encoding="utf-8").replace("WeForge opens its doors", "Injected headline"),
-                encoding="utf-8",
-            )
-            self.assertIn("Injected headline", broken.read_text(encoding="utf-8"))
-
-    def test_design_closure_and_negative_seed(self) -> None:
+    def test_projector_refuses_non_empty_output_root(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "site"
-            project_fixture(out)
-            members = all_design_members()
-            values = allowed_design_values()
-            css = read_text(out / "assets" / "derived.css")
-            vars_found = collect_css_vars(css)
-            self.assertTrue(vars_found)
-            for var in vars_found:
-                self.assertTrue(var.startswith("--ts-"))
-            for path in collect_html_paths(out):
-                classes = collect_page_classes(read_text(path))
-                for class_name in classes:
-                    if class_name.startswith("ts-section-"):
-                        member_id = class_name.removeprefix("ts-").replace("-", ".", 1)
-                        self.assertIn(member_id, members)
-                    elif class_name.startswith("ts-type-"):
-                        member_id = class_name.removeprefix("ts-").replace("-", ".", 1)
-                        self.assertIn(member_id, members)
-            for value in values:
-                self.assertIn(value, css)
-
-            broken_css = out / "assets" / "derived.css"
-            broken_css.write_text(
-                broken_css.read_text(encoding="utf-8").replace("#1F1C17", "#123456"),
-                encoding="utf-8",
-            )
-            self.assertNotIn("#123456", values)
-
-    def test_output_root_refuses_residue(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "site"
-            out.mkdir()
-            (out / "residue.txt").write_text("residue", encoding="utf-8")
+            output = Path(tmp) / "out"
+            output.mkdir()
+            (output / "residue").write_text("state", encoding="utf-8")
             with self.assertRaises(ValueError):
-                project_fixture(out)
+                project(CORPUS_ROOT, DESIGN_ROOT, output)
+
+
+class ProjectionFeedTests(unittest.TestCase):
+    def test_feeds_validate_cover_the_paper_and_preserve_canonical_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            self.assertEqual([], check_feed_layer(output))
+
+    def test_feed_negative_rejects_removed_panel_and_broken_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing_panel = project_fixture(root / "missing-panel")
+            edition = read_json(missing_panel / "editions" / "002.json")
+            edition["members"] = [member for member in edition["members"] if member["content_type"] != "panel"]
+            (missing_panel / "editions" / "002.json").write_text(json.dumps(edition, indent=2), encoding="utf-8")
+            panel_failures = check_feed_layer(missing_panel)
+            self.assertTrue(any("feed is not byte-identical" in failure for failure in panel_failures))
+            self.assertTrue(any("feed coverage differs" in failure for failure in panel_failures))
+
+            broken_entry = project_fixture(root / "broken-entry")
+            (broken_entry / "masthead.json").unlink()
+            entry_failures = check_feed_layer(broken_entry)
+            self.assertTrue(any("canonical path missing file" in failure for failure in entry_failures))
+
+
+class ProjectionRenderedCompletenessTests(unittest.TestCase):
+    def test_every_fixture_artifact_has_its_declared_rendered_surface(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            self.assertEqual([], check_rendered_completeness(output))
+
+    def test_rendered_completeness_negative_rejects_deleted_story_and_quiet_edition(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            shutil.rmtree(output / "stories" / "weforge-001-c1")
+            shutil.rmtree(output / "editions" / "004")
+            failures = check_rendered_completeness(output)
+            self.assertTrue(any("weforge-001-c1" in failure or "004" in failure for failure in failures))
+
+
+class ProjectionOriginationTests(unittest.TestCase):
+    def test_rendered_text_traces_to_corpus_chrome_or_projection_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            self.assertEqual([], check_origination(output))
+
+    def test_origination_negative_rejects_fabricated_sentence_statistic_and_headline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            target = output / "index.html"
+            text = target.read_text(encoding="utf-8")
+            target.write_text(text.replace("</main>", "<p>Fabricated sentence</p><p>999999</p><p>Invented headline</p></main>"), encoding="utf-8")
+            failures = check_origination(output)
+            self.assertTrue(any("Fabricated sentence" in failure for failure in failures))
+            self.assertTrue(any("999999" in failure for failure in failures))
+            self.assertTrue(any("Invented headline" in failure for failure in failures))
+
+
+class ProjectionDesignClosureTests(unittest.TestCase):
+    def test_rendered_values_close_over_vendored_design_members(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            self.assertEqual([], check_design_closure(output))
+
+    def test_design_closure_negative_rejects_hex_px_and_off_grammar_section(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = project_fixture(Path(tmp))
+            css = output / "assets" / "derived.css"
+            css.write_text(css.read_text(encoding="utf-8") + "\n.bad { color: #123456; margin: 13px; }\n", encoding="utf-8")
+            page = output / "index.html"
+            page.write_text(page.read_text(encoding="utf-8").replace("ts-section-entry", "ts-section-invented", 1), encoding="utf-8")
+            failures = check_design_closure(output)
+            self.assertTrue(any("#123456" in failure for failure in failures))
+            self.assertTrue(any("13px" in failure for failure in failures))
+            self.assertTrue(any("ts-section-invented" in failure for failure in failures))
 
 
 if __name__ == "__main__":

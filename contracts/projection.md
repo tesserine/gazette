@@ -1,99 +1,133 @@
 # Projection Contract
 
-Projection is a pure, re-runnable function from the Gazette news corpus to the
-published paper. It consumes the News Substrate corpus from
-[`news-substrate.md`](news-substrate.md#consumers), the telemetry corpus from
-[`telemetry.md`](telemetry.md#conformance-criteria), and the vendored
-`design/v1` members at `projection/design/v1/` with immutable provenance
-`bd9a7e4` + `1.0.0`. It writes a complete site and the canonical machine
-feeds.
+Projection is the pure function from a Gazette news substrate corpus to the
+published paper. The machine-readable paper remains the product; HTML is the
+documentary courtesy surface over the same corpus. This contract is the single
+home for publication routing and for the checks that hold projection
+deterministic, canonical, and closed over the Tesserine design system.
+
+Projection consults [news-substrate.md](news-substrate.md#consumers) for content
+types, corpus layout, and the canonical machine reading path. It consults
+[telemetry.md](telemetry.md) for the maintained statistics substrate rendered by
+the statistics dashboard. It consumes the Tesserine design system by immutable
+vendored citation in [tokens.json](../projection/design/v1/tokens.json),
+[type-scale.json](../projection/design/v1/type-scale.json), and
+[section-grammar.json](../projection/design/v1/section-grammar.json).
 
 ## Surface Inventory
 
-| Surface | Route | Renders | Feed |
-| --- | --- | --- | --- |
-| Front index | `index.html` | `masthead`, `section`, `edition` | no |
-| Section page | `sections/<section_id>/index.html` | `section`, `story`, `panel` | no |
-| Edition page | `editions/<edition_id>/index.html` | `edition`, `story`, `panel` | `editions/<edition_id>.json` |
-| Story page | `stories/<story_id>/index.html` | `story` | no |
-| Statistics dashboard | `statistics/index.html` | `telemetry`, `metric`, `series`, `telemetry_payload`, `panel` | `telemetry.json` |
-| Archive | `archive/index.html` | `ledger`, `edition`, `story` | `ledger.json` |
-| Machine root | `masthead.json` | `masthead` | yes |
-| Continuity feed | `ledger.json` | `ledger` | yes |
-| Telemetry feed | `telemetry.json` | `telemetry`, `metric`, `series`, `telemetry_payload` | yes |
+Every surface names the types it renders. The `Renders` column is the
+machine-joinable inventory used by the projection gate.
 
-Feeds are byte-identical republishing of the corpus JSON at the same relative
-paths under the output root. The machine-reading entry is `masthead.json` at
-the published root.
+| Surface | Route | Renders | Feed |
+|---------|-------|---------|------|
+| Front page | `/index.html` | masthead, section, ledger, edition | `masthead.json` |
+| Section page | `/sections/<section_id>/index.html` | masthead, section, story, panel | `masthead.json` |
+| Edition page | `/editions/<edition_id>/index.html` | masthead, edition, story, panel | `editions/<edition_id>.json` |
+| Story page | `/stories/<story_id>/index.html` | masthead, story | `editions/<edition_id>.json` |
+| Statistics dashboard | `/statistics/index.html` | masthead, panel, metric, series, telemetry, telemetry_payload | `telemetry.json` |
+| Archive | `/archive/index.html` | masthead, ledger, edition, story | `ledger.json` |
+| Machine feeds | `masthead.json`, `ledger.json`, `telemetry.json`, `editions/<edition_id>.json` | masthead, section, edition, story, panel, ledger, metric, series, telemetry, telemetry_payload | root machine entry |
+
+Routes derive from corpus identity. The output root is the deployment target;
+the corpus never carries HTML routes.
 
 ## Determinism
 
-`project(corpus_root, design_root, output_root)` reads the corpus, the cited
-design members, and the projection version constant, then writes the output.
-It reads no wall clock, environment, network, or prior-run state. It also
-refuses a non-empty output root so stale residue cannot affect a rerun.
+Projection is a pure function of exactly three inputs: the corpus root, the
+cited `design/v1` member files, and the projection package version. A conformant
+projection reads no clock, environment, network, cache, locale, or previous
+output. It writes an empty output root with sorted iteration, UTF-8 text, and
+LF newlines.
 
-Two fresh-root projections of the same fixture corpus are expected to produce
-byte-identical trees: the same paths, the same bytes, and no excluded files.
+The determinism gate runs two independent projections over the fixture corpus
+and compares the whole output tree by relative path set and byte content. No
+file is excluded and no normalization occurs.
 
 ## Origination
 
-Rendered content originates in the corpus. The only non-corpus text the site
-emits is chrome: navigation labels, section labels, and the colophon formula
-that identifies the projection and its citation pair. Templates and chrome do
-not invent headlines, summaries, statistics, or claims.
+Projection originates no content facts. Record content is any scalar value
+carried by the corpus: masthead identity, section vocabulary, edition fields,
+story text, qualified-claim limits, panel payloads, ledger state, telemetry
+metrics, series samples, and lede derivations. Projection chrome is the finite
+navigation and label vocabulary declared by the projector's `CHROME` constant,
+plus declared projection values: version, design citation, and feed locations.
+
+HTML text nodes are atomic. Each text node is exactly one corpus scalar, one
+chrome member, or one declared projection value. Templates carry labels only;
+they do not summarize, backfill, truncate, or reword corpus content.
 
 ## Machine Feeds
 
-The machine feeds are canonical. They carry the paper in machine-readable form
-and are discoverable without rendering HTML. The feed layer uses the substrate
-schema homes already published by the corpus, so the machine entry is the root
-`masthead.json` and the rest of the corpus follows that route.
+The machine layer is the corpus republished byte-identical at the same relative
+paths: `masthead.json`, the masthead's ledger path, the ledger's telemetry path
+when present, and every edition under the masthead's editions home. The machine
+entry is `masthead.json` at the published root.
+
+An agent consumes the whole projected paper without HTML by following the same
+path declared in
+[news-substrate.md](news-substrate.md#canonical-machine-reading-path): read the
+published root `masthead.json`, follow `ledger_location`, follow
+`telemetry_location` when present, and resolve each `issues_published` key under
+`editions_home`.
 
 ## Design Consumption
 
-The design system is consumed by citation, not by restatement. The vendored
-members live at `projection/design/v1/` and each file carries the
-`x-tesserine-canonical` block for the immutable pair
-`https://raw.githubusercontent.com/tesserine/commons/bd9a7e4/design/v1/...`
-and `1.0.0`. Page classes and CSS custom properties resolve mechanically to
-`tokens.json`, `type-scale.json`, and `section-grammar.json` members.
+The projection consumes Tesserine `design/v1` by immutable citation:
+
+| Member file | Immutable URL | Version |
+|-------------|---------------|---------|
+| `tokens.json` | `https://raw.githubusercontent.com/tesserine/commons/bd9a7e4/design/v1/tokens.json` | `1.0.0` |
+| `type-scale.json` | `https://raw.githubusercontent.com/tesserine/commons/bd9a7e4/design/v1/type-scale.json` | `1.0.0` |
+| `section-grammar.json` | `https://raw.githubusercontent.com/tesserine/commons/bd9a7e4/design/v1/section-grammar.json` | `1.0.0` |
+
+Every emitted design value resolves to those members. HTML uses `ts-*` classes
+whose suffixes invert mechanically to member identifiers, and
+`assets/derived.css` derives custom properties from the vendored members.
+Hex colors, raw sizes, font stacks, and off-grammar section classes outside that
+derivation fail the closure gate.
 
 ## Publication Routing
 
-Publication routing is projection-owned. Corpus identity determines the output
-route, and the corpus itself carries no routing decision.
-
-- `index.html` is the front page for the paper.
-- `sections/<section_id>/index.html` is one section page per masthead section.
-- `editions/<edition_id>/index.html` is one edition page per published issue.
-- `stories/<story_id>/index.html` is one story page per story member.
-- `statistics/index.html` is the statistics dashboard.
-- `archive/index.html` is the archive page.
-- `masthead.json`, `ledger.json`, `telemetry.json`, and `editions/<edition_id>.json`
-  are the machine feeds.
+Publication routing is projection-owned. The [Surface Inventory](#surface-inventory)
+route column is the single home for mapping corpus identities to published
+locations. The `publication_target` seed field named in
+[news-substrate.md](news-substrate.md#seed-expression-rule) is deployment
+configuration for projection; it is not corpus content and it is not copied into
+schema files.
 
 ## Conformance Criteria
 
-| ID | Kind | Home | Result shape |
-| --- | --- | --- | --- |
-| B1 | executable + attested | This document | Structure, links, and routing seam are present; reviewer records the routing locus. |
-| B2 | executable | Harness | Two fresh-root projections are byte-identical. |
-| B3 | executable | Harness | The surface inventory joins against the imported content-type lists. |
-| B4 | executable | Harness | Every corpus artifact renders on its declared surface. |
-| B5 | executable | Harness | Feeds validate, carry the paper, and preserve the canonical path. |
-| B6 | executable + attested | Harness | Origination gate plus seeded fabrication negative; reviewer walks the chrome boundary. |
-| B7 | executable | Harness | Design closure resolves rendered values to cited `design/v1` members. |
-| D1 | attested | This document | A cold reader can derive the build obligations from the contract and cited homes. |
-| D2 | attested | This document / output | A consumer can discover and read the feeds without rendering HTML. |
-| Q1 | attested | Harness | The projection takes only corpus, design citation, and version as input. |
-| Q2 | attested | Harness | Templates and chrome carry no facts. |
-| Q3 | attested | This repository | The three seams are consulted, not copied. |
-| Q4 | attested | This document | Durable definitions are stated in positive present form. |
+Every projection-facing criterion is typed here.
+
+| ID | Type | Gate or owner |
+|----|------|---------------|
+| B1 | checkable and reckonable | `tests/test_projection.py::ProjectionContractDocumentTests` checks this document's sections, links, conformance rows, and routing locus; verification attests the row coverage. |
+| B2 | checkable | `tests/test_projection.py::ProjectionDeterminismTests` projects twice and compares the whole tree byte-for-byte. |
+| B3 | checkable | `tests/test_projection.py::ProjectionInventoryTests` joins this inventory against the imported paper content type lists. |
+| B4 | checkable | `tests/test_projection.py::ProjectionRenderedCompletenessTests` joins corpus artifacts to rendered pages and dashboard instances. |
+| B5 | checkable | `tests/test_projection.py::ProjectionFeedTests` validates feeds, coverage, and the published canonical path. |
+| B6 | checkable and reckonable | `tests/test_projection.py::ProjectionOriginationTests` checks atomic text membership and seeded fabrications; verification attests the chrome boundary. |
+| B7 | checkable | `tests/test_projection.py::ProjectionDesignClosureTests` resolves design references and runs seeded off-substrate negatives. |
+| D1 | reckonable | Verification cold-reads this document to derive one section page, one story page, and one feed without reading implementation. |
+| D2 | reckonable | Verification starts at `masthead.json` in projected output and reads the paper without HTML; B5 carries traversal completeness. |
+| Q1 | reckonable | Verification records the projector inputs as corpus, design members, and version, with refusal of non-empty roots as the residue checkpoint. |
+| Q2 | reckonable | Verification inventories template and chrome strings against [Origination](#origination). |
+| Q3 | reckonable | Verification confirms #11, #12, schemas, manifest, protocols, examples, and requirements remain untouched, and records the design citation pair. |
+| Q4 | reckonable | Verification sweeps durable definitions here for positive present form. |
 
 ## Doctrine Trace
 
-The contract is grounded in the already-shipped substrate contracts and the
-design system home. Gazette #11 and #12 remain fixed authority; this contract
-consumes them at the cited loci and adds no alternative floor.
+Feed canonicity carries Honest Signal: the feeds carry the whole paper and the
+HTML surface documents that same machine artifact.
 
+Determinism carries Single Home mechanically: the output is a derivation from
+the corpus, the cited design members, and the projection version, with no state
+home inside projection.
+
+Origination carries Grounding at the seam: every rendered fact traces to the
+corpus, and every design value traces to `design/v1`.
+
+Positive Form governs the durable definitions in this document: determinism
+holds, the inventory is complete, feeds validate and cover, rendered facts trace,
+and design values close over the cited member set.
